@@ -162,6 +162,41 @@ Accounts support:
 Each person has a private scope. Their traces, approvals, and client credentials
 are not shared with other people.
 
+### Authentication response format
+
+Authentication endpoints (`/api/v1/auth/**` and `/api/v1/session/context`) use a
+single response envelope:
+
+```json
+{
+  "CODE": "OK",
+  "MESSAGE": "OK",
+  "DATA": {}
+}
+```
+
+Authentication failures use the same envelope, with the error code and message
+at the top level and diagnostic details in `DATA`:
+
+```json
+{
+  "CODE": "SIGN_IN_FAILED",
+  "MESSAGE": "Sign-in failed. Check your details and try again.",
+  "DATA": {
+    "correlationId": "fcdcb88c-4077-49b5-ae74-cde84d08efc6",
+    "retryAfterSeconds": null,
+    "fieldErrors": null
+  }
+}
+```
+
+`DATA` contains the endpoint payload on success and may be `null` for operations
+with no payload. Operations that return HTTP `204 No Content`, such as password
+reset consumption and sign-out, have no response body by HTTP specification.
+Other APIs keep their existing contracts. The OpenAI-compatible gateway
+deliberately does not use this envelope because OpenAI clients expect their own
+error shape.
+
 ### Access control
 
 Human access combines roles, resource/action permissions, and the private scope:

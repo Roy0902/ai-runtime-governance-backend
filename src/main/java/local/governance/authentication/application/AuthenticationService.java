@@ -34,8 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthenticationService {
 
-    public static final String REGISTERED = "Account created. Check your email to verify your address.";
-    public static final String REQUEST_ACCEPTED = "Request received.";
+    public static final String REGISTERED = "Account created. Check your email.";
+    public static final String REQUEST_ACCEPTED = "Check your inbox.";
 
     private final AuthenticationRepository repository;
     private final PasswordHashService passwords;
@@ -103,7 +103,7 @@ public class AuthenticationService {
         if (repository.accountByEmail(email).isPresent()) {
             throw new APIException(
                     "EMAIL_ALREADY_REGISTERED",
-                    "An account with this email already exists. Sign in or reset your password.");
+                    "Email already registered. Sign in or reset your password.");
         }
 
         rateLimit.checkMailIdentity(email);
@@ -122,10 +122,10 @@ public class AuthenticationService {
         }
         Instant now = clock.instant();
         LinkRow link = repository.lockLinkByToken(tokens.hash(token)).orElseThrow(
-                () -> new APIException("LINK_NOT_USABLE", "This link can't be used. Request a new email."));
+                () -> new APIException("LINK_NOT_USABLE", "Invalid or expired link."));
         if (!"VERIFY".equals(link.purpose()) || link.consumedAt() != null || link.supersededAt() != null
                 || !now.isBefore(link.expiresAt()) || !repository.consumeLink(link.id(), now)) {
-            throw new APIException("LINK_NOT_USABLE", "This link can't be used. Request a new email.");
+            throw new APIException("LINK_NOT_USABLE", "Invalid or expired link.");
         }
         if (faults.enabled("consume-rollback")) {
             throw APIException.unavailable();
@@ -182,18 +182,18 @@ public class AuthenticationService {
     public void consumeReset(PasswordResetRequest body, HttpServletResponse response) {
         PasswordPolicy.validateNew(body.newPassword(), "newPassword");
         if (body.token() == null || body.token().isBlank()) {
-            throw new APIException("LINK_NOT_USABLE", "This link can't be used. Request a new email.");
+            throw new APIException("LINK_NOT_USABLE", "Invalid or expired link.");
         }
         Instant now = clock.instant();
         LinkRow link = repository.lockLinkByToken(tokens.hash(body.token())).orElseThrow(
-                () -> new APIException("LINK_NOT_USABLE", "This link can't be used. Request a new email."));
+                () -> new APIException("LINK_NOT_USABLE", "Invalid or expired link."));
         if (!"RESET".equals(link.purpose()) || link.consumedAt() != null || link.supersededAt() != null
                 || !now.isBefore(link.expiresAt())) {
-            throw new APIException("LINK_NOT_USABLE", "This link can't be used. Request a new email.");
+            throw new APIException("LINK_NOT_USABLE", "Invalid or expired link.");
         }
         String hash = hashLimiter.submit(() -> passwords.hash(body.newPassword()));
         if (!repository.consumeLink(link.id(), now)) {
-            throw new APIException("LINK_NOT_USABLE", "This link can't be used. Request a new email.");
+            throw new APIException("LINK_NOT_USABLE", "Invalid or expired link.");
         }
         repository.supersedeCurrentLinks(link.accountId(), "RESET", now);
         repository.supersedeMailForAccount(link.accountId(), "RESET", now);
@@ -210,17 +210,17 @@ public class AuthenticationService {
                 .filter((candidate) -> candidate.emailVerifiedAt() != null && !"DISABLED".equals(candidate.status()))
                 .orElseThrow(() -> {
                     rateLimit.recordFailure(email);
-                    return new APIException("SETUP_ACCESS_FAILED", "Sign-in failed. Check your details and try again.");
+                    return new APIException("SETUP_ACCESS_FAILED", "Invalid email or password.");
                 });
         PasswordHashService.Verification verification = hashLimiter.submit(
                 () -> passwords.verify(body.password() == null ? "" : body.password(), account.passwordHash()));
         if (verification == PasswordHashService.Verification.FAILED) {
             rateLimit.recordFailure(email);
-            throw new APIException("SETUP_ACCESS_FAILED", "Sign-in failed. Check your details and try again.");
+            throw new APIException("SETUP_ACCESS_FAILED", "Invalid email or password.");
         }
         if ("ENROLLED".equals(account.mfaState()) && account.recoveryRequiredAt() == null) {
             rateLimit.recordFailure(email);
-            throw new APIException("SETUP_ACCESS_FAILED", "Sign-in failed. Check your details and try again.");
+            throw new APIException("SETUP_ACCESS_FAILED", "Invalid email or password.");
         }
         rateLimit.clearFailures(email);
         String purpose = account.recoveryRequiredAt() == null ? "INITIAL_ENROLLMENT" : "RECOVERY_ENROLLMENT";
@@ -295,7 +295,7 @@ public class AuthenticationService {
         PasswordHashService.Verification verification = hashLimiter.submit(
                 () -> passwords.verify(body.password() == null ? "" : body.password(), account.passwordHash()));
         if (verification == PasswordHashService.Verification.FAILED) {
-            throw APIException.signInFailed();
+            throw APIException.invalidPassword();
         }
         try {
             factors.verify(account, body.secondFactor());

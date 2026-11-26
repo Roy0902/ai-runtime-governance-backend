@@ -97,7 +97,7 @@ public class AuthorizationService {
                     requestPath());
             return;
         }
-        throw new APIException("FORBIDDEN", "You do not have permission to use this feature.");
+        throw new APIException("FORBIDDEN", "Access denied.");
     }
 
     private Set<Role> rolesFor(AppUser user) {

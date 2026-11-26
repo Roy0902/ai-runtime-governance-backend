@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import local.governance.api.ApiResponse;
 import local.governance.authentication.api.response.AuthenticationContextResponse;
 import local.governance.authentication.application.AuthenticationService;
 import local.governance.authorization.AuthorizationService;
@@ -30,7 +31,9 @@ public class SessionContextController {
     }
 
     @GetMapping("/context")
-    public Map<String, Object> context(HttpServletRequest request, HttpServletResponse response) {
+    public ApiResponse<Map<String, Object>> context(
+            HttpServletRequest request,
+            HttpServletResponse response) {
         AuthenticationContextResponse nativeContext = nativeAuthentication.context(request, response);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("state", nativeContext.state());
@@ -41,6 +44,6 @@ public class SessionContextController {
         AuthorizationService.Access access = authorization.currentAccess();
         body.put("roles", access.roles());
         body.put("permissions", access.permissions());
-        return body;
+        return ApiResponse.ok(body);
     }
 }

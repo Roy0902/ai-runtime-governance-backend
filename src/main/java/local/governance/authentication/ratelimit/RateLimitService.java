@@ -50,13 +50,13 @@ public class RateLimitService {
         }
         String[] hops = forwarded.split(",");
         if (hops.length > 8) {
-            throw new APIException("REQUEST_INVALID", "Malformed forwarding metadata.");
+            throw new APIException("REQUEST_INVALID", "Invalid request.");
         }
         String selected = null;
         for (int index = hops.length - 1; index >= 0; index -= 1) {
             String candidate = normalize(hops[index].trim());
             if (candidate == null) {
-                throw new APIException("REQUEST_INVALID", "Malformed forwarding metadata.");
+                throw new APIException("REQUEST_INVALID", "Invalid request.");
             }
             selected = candidate;
             if (!isTrusted(candidate)) {

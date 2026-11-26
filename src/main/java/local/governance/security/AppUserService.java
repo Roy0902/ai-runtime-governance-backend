@@ -73,7 +73,7 @@ public class AppUserService {
         }
         AppUser user = findById(nativePrincipal.id()).orElseThrow(APIException::signInRequired);
         if (!"ACTIVE".equals(user.status())) {
-            throw new APIException("ACCOUNT_DISABLED", "This account is disabled.");
+            throw new APIException("ACCOUNT_DISABLED", "Account disabled.");
         }
         return user;
     }
@@ -112,7 +112,7 @@ public class AppUserService {
         }
         if (nativePrincipal.recentAuthExpiresAt() == null
                 || nativePrincipal.recentAuthExpiresAt().isBefore(clock.instant())) {
-            throw new APIException("RECENT_AUTH_REQUIRED", "Confirm your identity to continue.");
+            throw new APIException("RECENT_AUTH_REQUIRED", "Recent sign-in expired. Confirm your identity.");
         }
     }
 
@@ -126,7 +126,7 @@ public class AppUserService {
     public AppUser requireActive(UUID id) {
         AppUser user = findById(id).orElseThrow(APIException::signInRequired);
         if (!"ACTIVE".equals(user.status())) {
-            throw new APIException("ACCOUNT_DISABLED", "This account is disabled.");
+            throw new APIException("ACCOUNT_DISABLED", "Account disabled.");
         }
         return user;
     }
