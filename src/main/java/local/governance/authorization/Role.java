@@ -20,11 +20,12 @@ public enum Role {
             Permission.USAGE_READ,
             Permission.PROMPT_APPROVE)),
     GATEWAY_USER("gateway-user", Set.of(Permission.GATEWAY_INVOKE)),
+    // Reserved for a future application-local role store. Native/local auth
+    // currently assigns only USER, plus GATEWAY_USER from the entitlement.
     OPERATOR("operator", Set.of(
             Permission.USER_READ,
             Permission.USER_MANAGE)),
     AUDITOR("auditor", Set.of(Permission.AUDIT_READ));
-
     private final String wireName;
     private final Set<Permission> permissions;
 

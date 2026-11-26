@@ -188,11 +188,11 @@ The gateway and hook-ingestion endpoints authenticate with runtime credentials,
 not a browser session, so their access is enforced by the credential and gateway
 entitlement checks rather than the human permission interceptor.
 
-`operator` and `auditor` are Keycloak realm roles. There is no public admin
-website in this slice; account and gateway administration remain host-operator
-CLI tasks. Browser permissions are returned by `/api/v1/session/context` and
-`/api/v1/keycloak/context` so the web app can hide unavailable pages, but the
-backend remains the authority.
+`operator` and `auditor` are reserved for a future application-local role
+store and cannot be assigned in this build. There is no public admin website;
+account and gateway administration remain host-operator CLI tasks. Browser
+permissions are returned by `/api/v1/session/context` so the web app can hide
+unavailable pages, but the backend remains the authority.
 
 Set `GOVERNANCE_AUTHZ_MODE` to `enforce` (default), `shadow` (evaluate and record
 would-be denials without blocking), or `off` for local rollback.

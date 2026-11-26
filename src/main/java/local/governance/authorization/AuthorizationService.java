@@ -9,9 +9,6 @@ import local.governance.config.GovernanceProperties;
 import local.governance.diagnostic.DiagnosticLogService;
 import local.governance.security.AppUserService;
 import local.governance.security.AppUserService.AppUser;
-import local.governance.security.AppUserService.NativeUserPrincipal;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -50,8 +47,7 @@ public class AuthorizationService {
      * Roles and permissions for the web app context. Anonymous, disabled, and
      * setup-only sessions receive an empty access summary.
      */
-    public Access currentAccess() {
-        Optional<AppUser> user = currentUser();
+    public Access currentAccess() {        Optional<AppUser> user = currentUser();
         return user.map(this::accessFor).orElseGet(Access::empty);
     }
 
@@ -76,7 +72,6 @@ public class AuthorizationService {
         return user.isPresent()
                 && Role.permissionsOf(rolesFor(user.get())).contains(permission);
     }
-
     /**
      * Requires a capability. Authentication failures always surface as 401;
      * missing capabilities surface as 403 in enforce mode and as a diagnostic
@@ -106,32 +101,11 @@ public class AuthorizationService {
     }
 
     private Set<Role> rolesFor(AppUser user) {
-        Set<Role> roles = EnumSet.noneOf(Role.class);
-        // Every active account can use its own scope. This avoids locking a
-        // user out if a provider role is temporarily missing; it does not
-        // grant cross-scope access, which is enforced by scope_id.
-        roles.add(Role.USER);
-        // Native accounts only have the default user role; operator and
-        // auditor are Keycloak realm roles. Avoid a second app_user lookup.
-        if (!isNativePrincipal()) {
-            for (String raw : users.currentRoles()) {
-                // Gateway use is entitlement-derived in app_user. Ignore a directly
-                // assigned gateway-user realm role so the two sources cannot diverge.
-                Role.fromWireName(raw)
-                        .filter((role) -> role != Role.GATEWAY_USER)
-                        .ifPresent(roles::add);
-            }
-        }
+        Set<Role> roles = EnumSet.of(Role.USER);
         if ("GRANTED".equals(user.gatewayEntitlement())) {
             roles.add(Role.GATEWAY_USER);
         }
         return roles;
-    }
-
-    private static boolean isNativePrincipal() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null
-                && authentication.getPrincipal() instanceof NativeUserPrincipal;
     }
 
     private AuthorizationMode mode() {

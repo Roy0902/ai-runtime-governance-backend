@@ -149,7 +149,7 @@ class GroupServiceTest {
 
     private AppUser user(UUID id) {
         return new AppUser(
-                id, null, "user@example.test", "User", "ACTIVE", "GRANTED",
+                id, "user@example.test", "User", "ACTIVE", "GRANTED",
                 UUID.randomUUID(), NOW, NOW, null, 0);
     }
 }

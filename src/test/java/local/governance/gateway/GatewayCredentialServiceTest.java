@@ -189,7 +189,6 @@ class GatewayCredentialServiceTest {
     private AppUser account(String status, String entitlement) {
         return new AppUser(
                 accountId,
-                "keycloak-subject",
                 "person@example.test",
                 "Person",
                 status,

@@ -108,7 +108,6 @@ class HookCredentialServiceTest {
     private AppUser eligibleUser(String status, UUID scope) {
         return new AppUser(
                 accountId,
-                "keycloak-subject",
                 "person@example.test",
                 "Person",
                 status,

@@ -15,21 +15,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Host-operator administration against the Keycloak-linked app_user table.
- * Authentication and MFA recovery belong to Keycloak, not this CLI.
+ * Host-operator administration against the local app_user table.
+ *
+ * <p>Authentication, MFA and recovery are owned by the native auth flow, not
+ * this CLI.
  */
 @Service
 public class AppUserAdminService {
 
     public record AppUserRow(
             UUID id,
-            String keycloakSub,
             String email,
             String status,
             String gatewayEntitlement) {}
 
     private static final String SELECT = """
-            SELECT id, keycloak_sub, email, status, gateway_entitlement
+            SELECT id, email, status, gateway_entitlement
             FROM app_user
             """;
 
@@ -57,8 +58,8 @@ public class AppUserAdminService {
 
     @Transactional
     public Map<String, Object> grant(AppUserRow user, String reason, String operator, UUID correlationId) {
-        if (!"ACTIVE".equals(user.status()) || user.keycloakSub() == null || user.keycloakSub().isBlank()) {
-            throw new AdminException(4, "STATE_CONFLICT", "Account is not linked to an active Keycloak identity.");
+        if (!"ACTIVE".equals(user.status())) {
+            throw new AdminException(4, "STATE_CONFLICT", "Account is not active.");
         }
         if ("GRANTED".equals(user.gatewayEntitlement())) {
             return audit(user, "GATEWAY_GRANT", reason, operator, "NO_CHANGE", "[]", correlationId, false);
@@ -177,7 +178,6 @@ public class AppUserAdminService {
     private static AppUserRow map(ResultSet rs, int rowNum) throws SQLException {
         return new AppUserRow(
                 rs.getObject("id", UUID.class),
-                rs.getString("keycloak_sub"),
                 rs.getString("email"),
                 rs.getString("status"),
                 rs.getString("gateway_entitlement"));
