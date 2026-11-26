@@ -20,6 +20,7 @@ public class GovernanceProperties {
     private CredentialProperties credentials = new CredentialProperties();
     private PricingProperties pricing = new PricingProperties();
     private DiagnosticsProperties diagnostics = new DiagnosticsProperties();
+    private AuthorizationProperties authz = new AuthorizationProperties();
 
     public String getBaseUrl() {
         return baseUrl;
@@ -106,6 +107,26 @@ public class GovernanceProperties {
 
     public void setDiagnostics(DiagnosticsProperties diagnostics) {
         this.diagnostics = diagnostics;
+    }
+
+    public AuthorizationProperties getAuthz() {
+        return authz;
+    }
+
+    public void setAuthz(AuthorizationProperties authz) {
+        this.authz = authz;
+    }
+
+    public static class AuthorizationProperties {
+        private String mode = "enforce";
+
+        public String getMode() {
+            return mode;
+        }
+
+        public void setMode(String mode) {
+            this.mode = mode;
+        }
     }
 
     public static class DiagnosticsProperties {

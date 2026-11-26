@@ -162,6 +162,41 @@ Accounts support:
 Each person has a private scope. Their traces, approvals, and client credentials
 are not shared with other people.
 
+### Access control
+
+Human access combines roles, resource/action permissions, and the private scope:
+
+| Role | Grants |
+| :--- | :--- |
+| `user` | Own account, credentials, groups, traces, diagnostics, and usage |
+| `gateway-user` | Use the model gateway; derived from `gateway_entitlement` |
+| `operator` | Account metadata and future account-administration capabilities |
+| `auditor` | Read redacted authorization audit records |
+
+Every active account also carries `user`, so `operator` and `auditor` add
+capabilities on top rather than replacing ordinary access. They still cannot
+read another account's traces, diagnostics, or credentials: the scope predicate
+remains authoritative.
+
+Permissions such as `trace:read`, `diagnostic:read`, `credential:manage`, and
+`usage:read` are checked at the MVC boundary with `@RequiresPermission`. They do
+not replace the per-account `scope_id` predicate: every trace, event, log, usage,
+and credential query remains scoped to the authenticated account. Cross-scope
+resource reads return 404 rather than disclosing that the row exists.
+
+The gateway and hook-ingestion endpoints authenticate with runtime credentials,
+not a browser session, so their access is enforced by the credential and gateway
+entitlement checks rather than the human permission interceptor.
+
+`operator` and `auditor` are Keycloak realm roles. There is no public admin
+website in this slice; account and gateway administration remain host-operator
+CLI tasks. Browser permissions are returned by `/api/v1/session/context` and
+`/api/v1/keycloak/context` so the web app can hide unavailable pages, but the
+backend remains the authority.
+
+Set `GOVERNANCE_AUTHZ_MODE` to `enforce` (default), `shadow` (evaluate and record
+would-be denials without blocking), or `off` for local rollback.
+
 ### Administer the deployment
 
 A host operator can:
@@ -489,6 +524,7 @@ supports `stream_options`.
 | `LANGFUSE_CAPTURE_INPUT` / `LANGFUSE_CAPTURE_OUTPUT` | `true` | Include redacted prompt and output content |
 | `GOVERNANCE_DIAGNOSTICS_RETENTION_DAYS` | `14` | Days to keep warning/error console entries |
 | `GOVERNANCE_DIAGNOSTICS_MAX_ENTRIES_PER_SCOPE` | `5000` | Maximum retained entries per account scope |
+| `GOVERNANCE_AUTHZ_MODE` | `enforce` | `enforce`, `shadow`, or `off` |
 
 #### Current gateway limits
 

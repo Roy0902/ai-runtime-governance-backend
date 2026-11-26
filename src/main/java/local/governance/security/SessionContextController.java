@@ -4,11 +4,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import local.governance.authentication.api.response.AuthenticationContextResponse;
 import local.governance.authentication.application.AuthenticationService;
+import local.governance.authorization.AuthorizationService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
@@ -28,14 +28,17 @@ public class SessionContextController {
 
     private final AuthenticationService nativeAuthentication;
     private final ObjectProvider<KeycloakBffController> keycloak;
+    private final AuthorizationService authorization;
     private final boolean googleLoginEnabled;
 
     public SessionContextController(
             AuthenticationService nativeAuthentication,
             ObjectProvider<KeycloakBffController> keycloak,
+            AuthorizationService authorization,
             @Value("${governance.keycloak.google-client-id:}") String googleClientId) {
         this.nativeAuthentication = nativeAuthentication;
         this.keycloak = keycloak;
+        this.authorization = authorization;
         this.googleLoginEnabled = googleClientId != null && !googleClientId.isBlank();
     }
 
@@ -62,13 +65,9 @@ public class SessionContextController {
         body.put("account", nativeContext.account());
         body.put("provider", nativeContext.account() == null ? null : "native");
         body.put("googleLoginEnabled", googleLoginEnabled);
-        if (nativeContext.account() == null) {
-            body.put("roles", List.of());
-        } else if ("GRANTED".equals(nativeContext.account().gatewayEntitlement())) {
-            body.put("roles", List.of("user", "gateway-user"));
-        } else {
-            body.put("roles", List.of("user"));
-        }
+        AuthorizationService.Access access = authorization.currentAccess();
+        body.put("roles", access.roles());
+        body.put("permissions", access.permissions());
         return body;
     }
 

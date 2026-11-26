@@ -3,6 +3,8 @@ package local.governance.provider.api;
 import java.util.List;
 import jakarta.servlet.http.HttpServletResponse;
 import local.governance.api.APIException;
+import local.governance.authorization.Permission;
+import local.governance.authorization.RequiresPermission;
 import local.governance.provider.ProviderCredentialService;
 import local.governance.provider.ProviderCredentialService.Summary;
 import local.governance.provider.ProviderKind;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/account/provider-credentials")
+@RequiresPermission(Permission.CREDENTIAL_MANAGE)
 public class ProviderCredentialController {
 
     private final AppUserService users;

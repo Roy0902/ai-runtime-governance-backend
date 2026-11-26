@@ -1,6 +1,8 @@
 package local.governance.diagnostic.api;
 
 import jakarta.servlet.http.HttpServletRequest;
+import local.governance.authorization.Permission;
+import local.governance.authorization.RequiresPermission;
 import local.governance.diagnostic.DiagnosticLogService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/diagnostics")
+@RequiresPermission(Permission.DIAGNOSTIC_READ)
 public class DiagnosticLogController {
 
     private final DiagnosticLogService diagnostics;

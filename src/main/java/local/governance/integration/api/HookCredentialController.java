@@ -7,6 +7,8 @@ import local.governance.integration.HookCredentialService;
 import local.governance.integration.HookCredentialService.Issued;
 import local.governance.integration.HookCredentialService.Summary;
 import local.governance.integration.HookIntegration;
+import local.governance.authorization.Permission;
+import local.governance.authorization.RequiresPermission;
 import local.governance.security.AppUserService;
 import local.governance.security.AppUserService.AppUser;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/account/hook-credentials")
+@RequiresPermission(Permission.CREDENTIAL_MANAGE)
 public class HookCredentialController {
 
     private final AppUserService users;

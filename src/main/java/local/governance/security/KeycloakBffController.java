@@ -5,10 +5,12 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import local.governance.api.APIException;
 import local.governance.authentication.domain.EmailPolicy;
 import local.governance.authentication.domain.PasswordPolicy;
+import local.governance.authorization.AuthorizationService;
 import local.governance.security.AppUserService.AppUser;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -32,10 +34,13 @@ public class KeycloakBffController {
 
     private final AppUserService users;
     private final KeycloakAdminClient admin;
+    private final AuthorizationService authorization;
 
-    public KeycloakBffController(AppUserService users, KeycloakAdminClient admin) {
+    public KeycloakBffController(AppUserService users, KeycloakAdminClient admin,
+            AuthorizationService authorization) {
         this.users = users;
         this.admin = admin;
+        this.authorization = authorization;
     }
 
     public record RegisterRequest(String email, String password, String firstName, String lastName) {}
@@ -87,15 +92,19 @@ public class KeycloakBffController {
         if (oidcUser == null) {
             body.put("state", "ANONYMOUS");
             body.put("account", null);
+            body.put("roles", List.of());
+            body.put("permissions", List.of());
             return body;
         }
 
         AppUser user = users.ensureUser(oidcUser);
+        AuthorizationService.Access access = authorization.accessFor(user);
         body.put("state", "HUMAN");
         body.put("subject", user.keycloakSub());
         body.put("email", user.email());
         body.put("name", user.displayName());
-        body.put("roles", users.currentRoles());
+        body.put("roles", access.roles());
+        body.put("permissions", access.permissions());
         body.put("account", account(user, oidcUser));
         return body;
     }

@@ -7,6 +7,8 @@ import java.util.UUID;
 import local.governance.gateway.GatewayCredentialService;
 import local.governance.gateway.GatewayCredentialService.Issued;
 import local.governance.gateway.GatewayCredentialService.Summary;
+import local.governance.authorization.Permission;
+import local.governance.authorization.RequiresPermission;
 import local.governance.security.AppUserService;
 import local.governance.security.AppUserService.AppUser;
 import org.springframework.http.HttpHeaders;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/account/gateway-keys")
+@RequiresPermission(Permission.CREDENTIAL_MANAGE)
 public class GatewayCredentialController {
 
     private final AppUserService users;
