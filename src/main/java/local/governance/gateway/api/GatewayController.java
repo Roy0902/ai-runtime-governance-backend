@@ -1,5 +1,7 @@
 package local.governance.gateway.api;
 
+import jakarta.servlet.http.HttpServletRequest;
+import local.governance.diagnostic.DiagnosticContext;
 import local.governance.gateway.GatewayCredentialService;
 import local.governance.gateway.GatewayCredentialService.Principal;
 import local.governance.gateway.GatewayService;
@@ -25,6 +27,7 @@ public class GatewayController {
 
     @PostMapping("/chat/completions")
     public ResponseEntity<StreamingResponseBody> chatCompletions(
+            HttpServletRequest request,
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestHeader(value = "x-api-key", required = false) String apiKey,
             @RequestHeader(value = "X-Governance-Conversation-Id", required = false)
@@ -33,6 +36,9 @@ public class GatewayController {
             @RequestHeader(value = "User-Agent", required = false) String userAgent,
             @RequestBody byte[] body) {
         Principal principal = credentials.authenticate(GatewayTokens.resolve(authorization, apiKey));
+        // Gateway credentials authenticate outside Spring Security, so record
+        // the resolved scope for the warning/error console.
+        DiagnosticContext.setScope(request, principal.scopeId());
         GatewayService.ProxyResponse response = gateway.exchange(
                 principal,
                 body == null ? new byte[0] : body,

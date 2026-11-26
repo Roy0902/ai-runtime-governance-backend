@@ -83,3 +83,6 @@ governance:
       #   output-per-million: 10.00
       #   cached-input-per-million: 1.25
       #   reasoning-output-per-million: 10.00
+  diagnostics:
+    retention-days: ${GOVERNANCE_DIAGNOSTICS_RETENTION_DAYS:14}
+    max-entries-per-scope: ${GOVERNANCE_DIAGNOSTICS_MAX_ENTRIES_PER_SCOPE:5000}

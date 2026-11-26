@@ -13,6 +13,7 @@ import local.governance.authentication.persistence.AuthenticationRepository.Link
 import local.governance.authentication.persistence.AuthenticationRepository.MailRow;
 import local.governance.config.GovernanceProperties;
 import local.governance.config.TestFaultRegistry;
+import local.governance.diagnostic.DiagnosticLogService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.SimpleMailMessage;
@@ -31,16 +32,19 @@ public class MailWorker {
     private final GovernanceProperties properties;
     private final TestFaultRegistry faults;
     private final Clock clock;
+    private final DiagnosticLogService diagnostics;
     private final ReentrantLock lock = new ReentrantLock();
 
     public MailWorker(AuthenticationRepository repository, SeedCipher cipher, JavaMailSender sender,
-            GovernanceProperties properties, TestFaultRegistry faults, Clock clock) {
+            GovernanceProperties properties, TestFaultRegistry faults, Clock clock,
+            DiagnosticLogService diagnostics) {
         this.repository = repository;
         this.cipher = cipher;
         this.sender = sender;
         this.properties = properties;
         this.faults = faults;
         this.clock = clock;
+        this.diagnostics = diagnostics;
     }
 
     @Scheduled(fixedDelay = 1000L, initialDelay = 2000L)
@@ -112,6 +116,16 @@ public class MailWorker {
         } catch (RuntimeException exception) {
             int attempts = current.attempts() + 1;
             log.warn("mail delivery failed attempt {}", attempts);
+            diagnostics.warn(
+                    "mail",
+                    attempts >= 3 ? "MAIL_DELIVERY_FAILED" : "MAIL_DELIVERY_RETRY",
+                    attempts >= 3
+                            ? "An account email could not be delivered after all retries."
+                            : "An account email delivery attempt failed and will be retried.",
+                    exception,
+                    maybeAccount.map(AccountRow::scopeId).orElse(null),
+                    null,
+                    null);
             if (attempts >= 3) {
                 repository.updateMail(current.id(), "FAILED_FINAL", attempts, now, exception.getClass().getSimpleName(), now);
             } else {

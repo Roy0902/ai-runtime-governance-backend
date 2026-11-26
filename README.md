@@ -112,6 +112,39 @@ The web app reads private traces from the backend. A trace shows:
 The timeline is metadata-only. It does not expose prompt bodies, model outputs,
 tool inputs/outputs, hidden reasoning, credentials, or another account's data.
 
+### Review warnings and errors
+
+The service persists warnings and errors so the web app can show a private log
+console at **Logs**. Entries are captured when a failure is handled:
+
+- an unexpected API or gateway exception;
+- an upstream timeout, upstream outage, guard evaluation failure, or disabled
+  gateway (warning);
+- a gateway telemetry, model-usage, or Langfuse export write failure (warning);
+- a mail delivery retry or final failure (warning).
+
+Client errors such as validation failures, failed sign-ins, denied prompts, and
+rate limits are not logged; they are expected outcomes, not server warnings.
+Background failures that cannot be tied to an account are stored without a
+scope and are not shown in a private account console.
+
+Each entry records the scope, severity, source, error code, message, optional
+stack trace, request path, and trace id when available. Gateway credentials
+authenticate outside the browser session, so the gateway records the credential's
+scope on the request before the error advice runs.
+
+The console reads:
+
+```text
+GET /api/v1/diagnostics?level=WARN|ERROR&cursor=<cursor>&limit=50
+```
+
+Only the signed-in account's own entries are returned. The first page includes
+current warning and error totals; later pages use the returned cursor. Entries
+are retained for 14 days and capped at 5,000 per scope by default. Both limits
+are configurable (`GOVERNANCE_DIAGNOSTICS_RETENTION_DAYS` and
+`GOVERNANCE_DIAGNOSTICS_MAX_ENTRIES_PER_SCOPE`).
+
 ### Manage human accounts
 
 People sign in with an email address, a password, and an authenticator code.
@@ -454,6 +487,8 @@ supports `stream_options`.
 | `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | Langfuse origin or self-hosted origin |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | empty | Langfuse project keys |
 | `LANGFUSE_CAPTURE_INPUT` / `LANGFUSE_CAPTURE_OUTPUT` | `true` | Include redacted prompt and output content |
+| `GOVERNANCE_DIAGNOSTICS_RETENTION_DAYS` | `14` | Days to keep warning/error console entries |
+| `GOVERNANCE_DIAGNOSTICS_MAX_ENTRIES_PER_SCOPE` | `5000` | Maximum retained entries per account scope |
 
 #### Current gateway limits
 

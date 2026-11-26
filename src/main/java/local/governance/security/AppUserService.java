@@ -99,6 +99,29 @@ public class AppUserService {
         return user.scopeId();
     }
 
+    /**
+     * Best-effort scope for diagnostics. Returns {@code null} instead of
+     * throwing when the caller is anonymous or identity resolution fails, so
+     * error reporting cannot itself break a request.
+     */
+    public UUID currentScopeIdOrNull() {
+        try {
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            if (authentication == null) {
+                return null;
+            }
+            if (authentication.getPrincipal() instanceof NativeUserPrincipal nativePrincipal) {
+                return nativePrincipal.scopeId();
+            }
+            if (authentication.isAuthenticated() && authentication.getPrincipal() instanceof OidcUser oidc) {
+                return ensureUser(oidc).scopeId();
+            }
+        } catch (RuntimeException ignored) {
+            // Diagnostics must not fail because identity lookup failed.
+        }
+        return null;
+    }
+
     public void requireRecentAuth() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getPrincipal() instanceof NativeUserPrincipal nativePrincipal) {

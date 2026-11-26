@@ -19,6 +19,7 @@ public class GovernanceProperties {
     private LangfuseProperties langfuse = new LangfuseProperties();
     private CredentialProperties credentials = new CredentialProperties();
     private PricingProperties pricing = new PricingProperties();
+    private DiagnosticsProperties diagnostics = new DiagnosticsProperties();
 
     public String getBaseUrl() {
         return baseUrl;
@@ -97,6 +98,35 @@ public class GovernanceProperties {
 
     public void setPricing(PricingProperties pricing) {
         this.pricing = pricing;
+    }
+
+    public DiagnosticsProperties getDiagnostics() {
+        return diagnostics;
+    }
+
+    public void setDiagnostics(DiagnosticsProperties diagnostics) {
+        this.diagnostics = diagnostics;
+    }
+
+    public static class DiagnosticsProperties {
+        private int retentionDays = 14;
+        private int maxEntriesPerScope = 5_000;
+
+        public int getRetentionDays() {
+            return retentionDays;
+        }
+
+        public void setRetentionDays(int retentionDays) {
+            this.retentionDays = retentionDays;
+        }
+
+        public int getMaxEntriesPerScope() {
+            return maxEntriesPerScope;
+        }
+
+        public void setMaxEntriesPerScope(int maxEntriesPerScope) {
+            this.maxEntriesPerScope = maxEntriesPerScope;
+        }
     }
 
     public static class CredentialProperties {

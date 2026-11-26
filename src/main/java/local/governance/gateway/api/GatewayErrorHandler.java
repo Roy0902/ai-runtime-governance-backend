@@ -1,6 +1,10 @@
 package local.governance.gateway.api;
 
+import jakarta.servlet.http.HttpServletRequest;
 import local.governance.api.APIException;
+import local.governance.diagnostic.DiagnosticLevel;
+import local.governance.diagnostic.DiagnosticLogService;
+import local.governance.diagnostic.DiagnosticSeverities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -23,8 +27,29 @@ public class GatewayErrorHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayErrorHandler.class);
 
+    private final DiagnosticLogService diagnostics;
+
+    public GatewayErrorHandler(DiagnosticLogService diagnostics) {
+        this.diagnostics = diagnostics;
+    }
+
     @ExceptionHandler(APIException.class)
-    public ResponseEntity<GatewayErrorResponse> handle(APIException exception) {
+    public ResponseEntity<GatewayErrorResponse> handle(
+            APIException exception,
+            HttpServletRequest request) {
+        DiagnosticLevel level = DiagnosticSeverities.forHttpStatus(
+                exception.status().value(), exception.code());
+        if (level != null) {
+            diagnostics.record(
+                    level,
+                    "gateway",
+                    exception.code(),
+                    exception.getMessage(),
+                    null,
+                    diagnostics.requestScope(request),
+                    null,
+                    request.getRequestURI());
+        }
         HttpHeaders headers = new HttpHeaders();
         headers.set(HttpHeaders.CACHE_CONTROL, "no-store");
         if (exception.retryAfterSeconds() != null) {
@@ -45,8 +70,18 @@ public class GatewayErrorHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<GatewayErrorResponse> unexpected(Exception exception) {
+    public ResponseEntity<GatewayErrorResponse> unexpected(
+            Exception exception,
+            HttpServletRequest request) {
         log.error("unhandled gateway failure", exception);
+        diagnostics.error(
+                "gateway",
+                "INTERNAL_ERROR",
+                exception.getMessage(),
+                exception,
+                diagnostics.requestScope(request),
+                null,
+                request.getRequestURI());
         return response(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "The gateway failed to complete the request.",
