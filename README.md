@@ -150,7 +150,6 @@ are configurable (`GOVERNANCE_DIAGNOSTICS_RETENTION_DAYS` and
 People sign in with an email address, a password, and an authenticator code.
 Accounts support:
 
-- email verification;
 - mandatory authenticator enrollment;
 - ten single-use recovery codes;
 - persistent sessions;
@@ -181,7 +180,7 @@ at the top level and diagnostic details in `DATA`:
 ```json
 {
   "CODE": "SIGN_IN_FAILED",
-  "MESSAGE": "Sign-in failed. Check your details and try again.",
+  "MESSAGE": "Invalid email or password.",
   "DATA": {
     "correlationId": "fcdcb88c-4077-49b5-ae74-cde84d08efc6",
     "retryAfterSeconds": null,
@@ -296,7 +295,7 @@ prompt. The provider key stays on the server.
 At a high level, a deployment needs:
 
 - a PostgreSQL database;
-- an SMTP relay for verification and password-reset email;
+- an SMTP relay for password-reset email;
 - the governance backend;
 - the web app, served on the same origin as the API;
 - HTTPS in front of both;
@@ -671,9 +670,9 @@ the new human message, not hidden reasoning, later model output, or tool actions
 
 ## Troubleshooting
 
-**No verification email arrives**  
+**No password-reset email arrives**  
 Check the SMTP configuration and the captured mail sink if one is in use. A
-verification link is single-use and expires; request a new one if needed.
+reset link is single-use and expires; request a new one if needed.
 
 **Sign-in fails**  
 Sign-in needs the password plus a current authenticator code or an unused

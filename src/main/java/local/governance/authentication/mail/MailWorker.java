@@ -85,6 +85,11 @@ public class MailWorker {
         if (!"PENDING".equals(current.state()) && !"DELAYED".equals(current.state())) {
             return false;
         }
+        if (!"RESET".equals(current.purpose())) {
+            repository.updateMail(
+                    current.id(), "CANCELLED", current.attempts(), clock.instant(), "purpose-disabled", clock.instant());
+            return true;
+        }
         if (current.linkId() == null) {
             repository.updateMail(current.id(), "CANCELLED", current.attempts(), clock.instant(), "no-link", clock.instant());
             return true;
@@ -141,13 +146,10 @@ public class MailWorker {
             throw new IllegalStateException("mail token is unavailable");
         }
         String token = cipher.decrypt(row.accountId(), link.id(), row.tokenKeyId(), row.tokenNonce(), row.tokenCiphertext());
-        String path = "RESET".equals(row.purpose()) ? "/reset-password?token=" : "/verify?token=";
         SimpleMailMessage message = new SimpleMailMessage();
         message.setTo(row.address());
-        message.setSubject("RESET".equals(row.purpose())
-                ? "Reset your AI Runtime Governance password"
-                : "Verify your AI Runtime Governance email");
-        message.setText("Open this single-use link:\n" + properties.getBaseUrl() + path + token
+        message.setSubject("Reset your AI Runtime Governance password");
+        message.setText("Open this single-use link:\n" + properties.getBaseUrl() + "/reset-password?token=" + token
                 + "\n\nThis link expires automatically. If you did not request it, ignore this message.");
         sender.send(message);
     }

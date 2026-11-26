@@ -12,7 +12,6 @@ import local.governance.authentication.api.request.RestartEnrollmentRequest;
 import local.governance.authentication.api.request.SetupAccessRequest;
 import local.governance.authentication.api.request.SignInRequest;
 import local.governance.authentication.api.request.StartSecurityOperationRequest;
-import local.governance.authentication.api.request.VerificationTokenRequest;
 import local.governance.authentication.api.response.AcceptedMailResponse;
 import local.governance.authentication.api.response.AuthenticationContextResponse;
 import local.governance.authentication.api.response.AuthenticatorSetupResponse;
@@ -59,25 +58,6 @@ public class AuthenticationController {
         sessions.requireCsrfIfBrowser(request);
         AcceptedMailResponse accepted = authentication.register(body, request, response);
         return ApiResponse.accepted(accepted.message(), accepted);
-    }
-
-    @PostMapping("/email-verifications/resend")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    public ApiResponse<AcceptedMailResponse> resend(
-            @RequestBody EmailRequest body,
-            HttpServletRequest request) {
-        sessions.requireCsrfIfBrowser(request);
-        AcceptedMailResponse accepted = authentication.resend(body, request);
-        return ApiResponse.accepted(accepted.message(), accepted);
-    }
-
-    @PostMapping("/email-verifications/consume")
-    public ApiResponse<AuthenticationContextResponse> verify(
-            @RequestBody VerificationTokenRequest body,
-            HttpServletRequest request,
-            HttpServletResponse response) {
-        sessions.requireCsrfIfBrowser(request);
-        return ApiResponse.ok(authentication.verify(body, request, response));
     }
 
     @PostMapping("/password-resets")

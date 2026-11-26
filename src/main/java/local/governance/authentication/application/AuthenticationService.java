@@ -6,14 +6,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import local.governance.authentication.api.response.AuthenticationContextResponse;
-import local.governance.authentication.api.request.SetupAccessRequest;
-import local.governance.authentication.api.request.EmailRequest;
 import local.governance.authentication.api.response.AcceptedMailResponse;
+import local.governance.authentication.api.response.AuthenticationContextResponse;
+import local.governance.authentication.api.request.EmailRequest;
 import local.governance.authentication.api.request.PasswordResetRequest;
 import local.governance.authentication.api.request.RegistrationRequest;
+import local.governance.authentication.api.request.SetupAccessRequest;
 import local.governance.authentication.api.request.SignInRequest;
-import local.governance.authentication.api.request.VerificationTokenRequest;
 import local.governance.api.APIException;
 import local.governance.authentication.crypto.HashWorkLimiter;
 import local.governance.authentication.crypto.PasswordHashService;
@@ -34,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthenticationService {
 
-    public static final String REGISTERED = "Account created. Check your email.";
+    public static final String REGISTERED = "Account created. Sign in to set up your authenticator.";
     public static final String REQUEST_ACCEPTED = "Check your inbox.";
 
     private final AuthenticationRepository repository;
@@ -106,62 +105,10 @@ public class AuthenticationService {
                     "Email already registered. Sign in or reset your password.");
         }
 
-        rateLimit.checkMailIdentity(email);
         String hash = hashLimiter.submit(() -> passwords.hash(body.password()));
         UUID accountId = UUID.randomUUID();
         repository.insertAccount(accountId, email, hash, clock.instant());
-        mailService.issueVerification(accountId, email);
         return new AcceptedMailResponse(REGISTERED);
-    }
-
-    @Transactional
-    public AuthenticationContextResponse verify(VerificationTokenRequest body, HttpServletRequest request, HttpServletResponse response) {
-        String token = body.token();
-        if (token == null || token.isBlank()) {
-            throw APIException.notFound();
-        }
-        Instant now = clock.instant();
-        LinkRow link = repository.lockLinkByToken(tokens.hash(token)).orElseThrow(
-                () -> new APIException("LINK_NOT_USABLE", "Invalid or expired link."));
-        if (!"VERIFY".equals(link.purpose()) || link.consumedAt() != null || link.supersededAt() != null
-                || !now.isBefore(link.expiresAt()) || !repository.consumeLink(link.id(), now)) {
-            throw new APIException("LINK_NOT_USABLE", "Invalid or expired link.");
-        }
-        if (faults.enabled("consume-rollback")) {
-            throw APIException.unavailable();
-        }
-        repository.supersedeCurrentLinks(link.accountId(), "VERIFY", now);
-        repository.supersedeMailForAccount(link.accountId(), "VERIFY", now);
-        AccountRow account = repository.accountById(link.accountId()).orElseThrow(APIException::notFound);
-        if (account.emailVerifiedAt() == null) {
-            repository.markVerified(account.id(), now);
-        }
-        if ("NONE".equals(account.mfaState())) {
-            repository.setMfaState(account.id(), "PENDING", now);
-        }
-        // Email verification is not authentication. Keep the caller's existing
-        // context (or an anonymous one) and require a password sign-in before
-        // authenticator enrollment can begin.
-        if (sessions.read(request).isPresent()) {
-            return context(request, response);
-        }
-        SessionService.Current anonymous = sessions.anonymous(request, response);
-        AccountRow updated = repository.accountById(account.id()).orElse(account);
-        return contexts.context(anonymous, updated);
-    }
-
-    @Transactional
-    public AcceptedMailResponse resend(EmailRequest body, HttpServletRequest request) {
-        String email = EmailPolicy.normalize(body.email());
-        if (faults.enabled("mail-admission")) {
-            throw APIException.unavailable();
-        }
-        rateLimit.admit(RateLimitService.MAIL_SOURCE, rateLimit.sourceKey(request), Duration.ofHours(1), 20, 3600);
-        rateLimit.checkMailIdentity(email);
-        repository.accountByEmail(email)
-                .filter((account) -> "PENDING".equals(account.status()) && account.emailVerifiedAt() == null)
-                .ifPresent((account) -> mailService.issueVerification(account.id(), account.email()));
-        return new AcceptedMailResponse(REQUEST_ACCEPTED);
     }
 
     @Transactional
