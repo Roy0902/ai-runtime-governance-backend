@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 import local.governance.api.APIException;
 import local.governance.config.GovernanceProperties;
+import local.governance.diagnostic.DiagnosticLogService;
 import local.governance.gateway.GatewayConversationRepository.Row;
 import local.governance.gateway.GatewayCredentialService.Principal;
 import local.governance.gateway.GatewayRequestParser.Parsed;
@@ -73,6 +74,7 @@ public class GatewayService {
     private final ObjectMapper objectMapper;
     private final ContentSanitizer sanitizer;
     private final Optional<GatewayObservationExporter> observationExporter;
+    private final DiagnosticLogService diagnostics;
 
     public GatewayService(
             GovernanceProperties properties,
@@ -90,7 +92,8 @@ public class GatewayService {
             GatewayOutputPersistence outputPersistence,
             GatewayRateLimiter rateLimiter,
             ObjectMapper objectMapper,
-            Optional<GatewayObservationExporter> observationExporter) {
+            Optional<GatewayObservationExporter> observationExporter,
+            DiagnosticLogService diagnostics) {
         this.properties = properties;
         this.parser = parser;
         this.guardrail = guardrail;
@@ -108,6 +111,7 @@ public class GatewayService {
         this.objectMapper = objectMapper;
         this.sanitizer = new ContentSanitizer(objectMapper);
         this.observationExporter = observationExporter;
+        this.diagnostics = diagnostics;
     }
 
     public ProxyResponse exchange(Principal principal, byte[] rawBody, String clientConversationId) {
@@ -171,6 +175,14 @@ public class GatewayService {
                 traces.dispatchFailed(prepared.scopeId(), prepared.traceId());
             } catch (RuntimeException traceFailure) {
                 log.warn("gateway dispatch failure could not be recorded", traceFailure);
+                diagnostics.warn(
+                        "gateway",
+                        "TRACE_WRITE_FAILED",
+                        "A gateway dispatch failure could not be recorded in the activity timeline.",
+                        traceFailure,
+                        prepared.scopeId(),
+                        prepared.traceId(),
+                        null);
             }
             throw exception;
         }
@@ -224,6 +236,14 @@ public class GatewayService {
                     null));
         } catch (RuntimeException recordFailure) {
             log.warn("gateway dispatch usage could not be recorded", recordFailure);
+            diagnostics.warn(
+                    "gateway",
+                    "USAGE_WRITE_FAILED",
+                    "Model usage for a failed gateway dispatch could not be recorded.",
+                    recordFailure,
+                    prepared.scopeId(),
+                    prepared.traceId(),
+                    null);
         }
     }
 
@@ -625,12 +645,28 @@ public class GatewayService {
                         result.toolCalls());
             } catch (RuntimeException exception) {
                 log.warn("gateway trace completion could not be recorded", exception);
+                diagnostics.warn(
+                        "gateway",
+                        "TRACE_WRITE_FAILED",
+                        "A completed gateway trace could not be recorded in the activity timeline.",
+                        exception,
+                        prepared.scopeId(),
+                        prepared.traceId(),
+                        null);
             }
 
             try {
                 usage.record(usageRecord);
             } catch (RuntimeException exception) {
                 log.warn("gateway model usage could not be recorded", exception);
+                diagnostics.warn(
+                        "gateway",
+                        "USAGE_WRITE_FAILED",
+                        "Model usage for a gateway call could not be recorded.",
+                        exception,
+                        prepared.scopeId(),
+                        prepared.traceId(),
+                        null);
             }
         });
     }
@@ -701,6 +737,14 @@ public class GatewayService {
                     prepared.groupName()));
         } catch (RuntimeException exception) {
             log.warn("gateway observation export failed", exception);
+            diagnostics.warn(
+                    "gateway",
+                    "LANGFUSE_EXPORT_FAILED",
+                    "A model call could not be exported to Langfuse.",
+                    exception,
+                    prepared.scopeId(),
+                    prepared.traceId(),
+                    null);
             return null;
         }
     }

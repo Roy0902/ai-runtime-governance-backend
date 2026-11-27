@@ -13,15 +13,15 @@ public final class EmailPolicy {
 
     public static String normalize(String raw) {
         if (raw == null) {
-            throw APIException.invalid("email", "Enter a valid email address.");
+            throw APIException.invalid("email", "Invalid email address.");
         }
         String trimmed = raw.strip();
         if (trimmed.isEmpty() || trimmed.length() < 3 || trimmed.length() > 254) {
-            throw APIException.invalid("email", "Enter a valid email address.");
+            throw APIException.invalid("email", "Invalid email address.");
         }
         String normalized = trimmed.toLowerCase(Locale.ROOT);
         if (!ADDRESS.matcher(normalized).matches()) {
-            throw APIException.invalid("email", "Enter a valid email address.");
+            throw APIException.invalid("email", "Invalid email address.");
         }
         return normalized;
     }

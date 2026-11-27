@@ -56,11 +56,11 @@ public class AdminCommandLineHandler {
                 case "account/disable" -> admin.disable(account, reason, operator, correlationId);
                 case "account/enable" -> admin.enable(account, reason, operator, correlationId);
                 case "account/recover-mfa" -> throw new AdminException(
-                        2, "USAGE", "Authenticator recovery is handled by Keycloak.");
+                        2, "USAGE", "Authenticator recovery is not available from this CLI.");
                 case "gateway/grant" -> admin.grant(account, reason, operator, correlationId);
                 case "gateway/revoke" -> admin.revoke(account, reason, operator, correlationId);
                 case "security/cancel" -> throw new AdminException(
-                        2, "USAGE", "Native security operations are retired.");
+                        2, "USAGE", "Security operations are not managed by this CLI.");
                 default -> throw new AdminException(2, "USAGE", "unknown command");
             };
             System.out.println(json(result));

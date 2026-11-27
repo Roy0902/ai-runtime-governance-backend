@@ -33,6 +33,7 @@ import java.util.Optional;
 import java.util.UUID;
 import local.governance.api.APIException;
 import local.governance.config.GovernanceProperties;
+import local.governance.diagnostic.DiagnosticLogService;
 import local.governance.gateway.GatewayConversationRepository.Row;
 import local.governance.gateway.GatewayCredentialService.Principal;
 import local.governance.guard.GuardOutcome;
@@ -63,6 +64,7 @@ class GatewayServiceTest {
     private ModelUsageRecorder usage;
     private GatewayOutputPersistence outputPersistence;
     private GatewayService service;
+    private DiagnosticLogService diagnostics;
 
     @BeforeEach
     void setUp() {
@@ -81,6 +83,7 @@ class GatewayServiceTest {
         pricing = mock(GatewayPricing.class);
         usage = mock(ModelUsageRecorder.class);
         outputPersistence = mock(GatewayOutputPersistence.class);
+        diagnostics = mock(DiagnosticLogService.class);
         when(pricing.calculate(any(), any(), any(), any(), any()))
                 .thenReturn(new GatewayPricing.Cost(null, null, null, null, "USD"));
         when(conversations.key(any(), anyString(), anyString(), any()))
@@ -103,7 +106,8 @@ class GatewayServiceTest {
                 outputPersistence,
                 new GatewayRateLimiter(properties, Clock.fixed(NOW, ZoneOffset.UTC)),
                 objectMapper,
-                Optional.empty());
+                Optional.empty(),
+                diagnostics);
     }
 
     @Test
@@ -680,7 +684,8 @@ class GatewayServiceTest {
                 outputPersistence,
                 new GatewayRateLimiter(properties, Clock.fixed(NOW, ZoneOffset.UTC)),
                 objectMapper,
-                Optional.of(exporter));
+                Optional.of(exporter),
+                diagnostics);
     }
 
         private void runOutputPersistence() {

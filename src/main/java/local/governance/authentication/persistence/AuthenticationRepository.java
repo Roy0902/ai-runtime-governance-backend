@@ -113,8 +113,9 @@ public class AuthenticationRepository {
 
     public void insertAccount(UUID id, String email, String passwordHash, Instant now) {
         jdbc.sql("""
-                INSERT INTO account (id, email, password_hash, status, mfa_state, created_at, updated_at)
-                VALUES (:id, :email, :hash, 'PENDING', 'NONE', :now, :now)
+                INSERT INTO account (
+                    id, email, password_hash, status, mfa_state, email_verified_at, created_at, updated_at)
+                VALUES (:id, :email, :hash, 'VERIFIED', 'PENDING', :now, :now, :now)
                 """)
                 .param("id", id)
                 .param("email", email)

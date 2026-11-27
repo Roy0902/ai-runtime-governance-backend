@@ -3,6 +3,8 @@ package local.governance.timeline.api;
 import jakarta.servlet.http.HttpServletRequest;
 import local.governance.api.EventPageResponse;
 import local.governance.api.TracePageResponse;
+import local.governance.authorization.Permission;
+import local.governance.authorization.RequiresPermission;
 import local.governance.timeline.TimelineReadService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/timeline")
+@RequiresPermission(Permission.TRACE_READ)
 public class TimelineLiveController {
 
     private final TimelineReadService service;

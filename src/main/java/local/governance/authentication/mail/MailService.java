@@ -34,11 +34,6 @@ public class MailService {
     }
 
     @Transactional
-    public void issueVerification(UUID accountId, String email) {
-        issue(accountId, email, "VERIFY", Duration.ofHours(24));
-    }
-
-    @Transactional
     public void issueReset(UUID accountId, String email) {
         issue(accountId, email, "RESET", Duration.ofMinutes(30));
     }

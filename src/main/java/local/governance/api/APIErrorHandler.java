@@ -2,6 +2,9 @@ package local.governance.api;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
+import local.governance.diagnostic.DiagnosticLevel;
+import local.governance.diagnostic.DiagnosticLogService;
+import local.governance.diagnostic.DiagnosticSeverities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -18,27 +21,33 @@ public class APIErrorHandler {
 
     private static final Logger log = LoggerFactory.getLogger(APIErrorHandler.class);
 
+    private final DiagnosticLogService diagnostics;
+
+    public APIErrorHandler(DiagnosticLogService diagnostics) {
+        this.diagnostics = diagnostics;
+    }
+
     @ExceptionHandler(APIException.class)
     public ResponseEntity<FailureResponse> handle(APIException exception, HttpServletRequest request) {
-        UUID correlationId = correlationId(request);
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.CACHE_CONTROL, "no-store");
-        headers.set("X-Correlation-Id", correlationId.toString());
-        if (exception.retryAfterSeconds() != null) {
-            headers.set(HttpHeaders.RETRY_AFTER, exception.retryAfterSeconds().toString());
+        DiagnosticLevel level = DiagnosticSeverities.forHttpStatus(
+                exception.status().value(), exception.code());
+        if (level != null) {
+            diagnostics.record(
+                    level,
+                    "api",
+                    exception.code(),
+                    exception.getMessage(),
+                    null,
+                    diagnostics.requestScope(request),
+                    null,
+                    request.getRequestURI());
         }
-        FailureResponse body = new FailureResponse(
-                exception.code(),
-                exception.getMessage(),
-                correlationId,
-                exception.retryAfterSeconds(),
-                exception.fieldErrors().isEmpty() ? null : exception.fieldErrors());
-        return new ResponseEntity<>(body, headers, exception.status());
+        return response(exception, request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<FailureResponse> malformed(HttpServletRequest request) {
-        return handle(new APIException("REQUEST_INVALID", "Check the request and try again."), request);
+        return response(new APIException("REQUEST_INVALID", "Check the request and try again."), request);
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
@@ -58,13 +67,38 @@ public class APIErrorHandler {
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<FailureResponse> missingRoute(HttpServletRequest request) {
-        return handle(new APIException("NOT_FOUND", "We couldn't find that item."), request);
+        return response(new APIException("NOT_FOUND", "We couldn't find that item."), request);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<FailureResponse> unexpected(Exception exception, HttpServletRequest request) {
         log.error("unhandled request failure", exception);
-        return handle(new APIException("INTERNAL_ERROR", "Something went wrong. Try again."), request);
+        diagnostics.error(
+                "api",
+                "INTERNAL_ERROR",
+                exception.getMessage(),
+                exception,
+                diagnostics.requestScope(request),
+                null,
+                request.getRequestURI());
+        return response(new APIException("INTERNAL_ERROR", "Something went wrong. Try again."), request);
+    }
+
+    private ResponseEntity<FailureResponse> response(APIException exception, HttpServletRequest request) {
+        UUID correlationId = correlationId(request);
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.CACHE_CONTROL, "no-store");
+        headers.set("X-Correlation-Id", correlationId.toString());
+        if (exception.retryAfterSeconds() != null) {
+            headers.set(HttpHeaders.RETRY_AFTER, exception.retryAfterSeconds().toString());
+        }
+        FailureResponse body = new FailureResponse(
+                exception.code(),
+                exception.getMessage(),
+                correlationId,
+                exception.retryAfterSeconds(),
+                exception.fieldErrors().isEmpty() ? null : exception.fieldErrors());
+        return new ResponseEntity<>(body, headers, exception.status());
     }
 
     private UUID correlationId(HttpServletRequest request) {

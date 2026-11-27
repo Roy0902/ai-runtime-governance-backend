@@ -98,28 +98,39 @@ public class APIException extends RuntimeException {
     public record FieldError(String field, String message) {}
 
     public static APIException invalid(String field, String message) {
-        return new APIException("REQUEST_INVALID", "Check the highlighted fields and try again.", null,
+        return new APIException("REQUEST_INVALID", "Invalid request.", null,
                 List.of(new FieldError(field, message)));
     }
 
     public static APIException signInFailed() {
-        return new APIException("SIGN_IN_FAILED", "Sign-in failed. Check your details and try again.");
+        return new APIException("SIGN_IN_FAILED", "Invalid email or password.");
+    }
+
+    public static APIException invalidPassword() {
+        return new APIException("SIGN_IN_FAILED", "Invalid password.");
+    }
+
+    public static APIException invalidAuthenticatorCode() {
+        return new APIException("SIGN_IN_FAILED", "Invalid authenticator or recovery code.");
     }
 
     public static APIException signInRequired() {
-        return new APIException("SIGN_IN_REQUIRED", "Sign in to continue.");
+        return new APIException("SIGN_IN_REQUIRED", "Session expired. Sign in again.");
     }
 
     public static APIException notFound() {
-        return new APIException("NOT_FOUND", "We couldn't find that item.");
+        return new APIException("NOT_FOUND", "Not found.");
     }
 
     public static APIException unavailable() {
-        return new APIException("TEMPORARILY_UNAVAILABLE", "The service is temporarily unavailable. Try again shortly.");
+        return new APIException("TEMPORARILY_UNAVAILABLE", "Service unavailable. Try again later.");
     }
 
     public static APIException rateLimited(int retryAfterSeconds) {
-        return new APIException("RATE_LIMITED", "Too many attempts. Try again shortly.", retryAfterSeconds);
+        return new APIException(
+                "RATE_LIMITED",
+                "Too many attempts. Try again in " + retryAfterSeconds + " seconds.",
+                retryAfterSeconds);
     }
 
     public static APIException traversalExpired() {

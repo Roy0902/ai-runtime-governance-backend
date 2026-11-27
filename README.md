@@ -112,12 +112,44 @@ The web app reads private traces from the backend. A trace shows:
 The timeline is metadata-only. It does not expose prompt bodies, model outputs,
 tool inputs/outputs, hidden reasoning, credentials, or another account's data.
 
+### Review warnings and errors
+
+The service persists warnings and errors so the web app can show a private log
+console at **Logs**. Entries are captured when a failure is handled:
+
+- an unexpected API or gateway exception;
+- an upstream timeout, upstream outage, guard evaluation failure, or disabled
+  gateway (warning);
+- a gateway telemetry, model-usage, or Langfuse export write failure (warning);
+- a mail delivery retry or final failure (warning).
+
+Client errors such as validation failures, failed sign-ins, denied prompts, and
+rate limits are not logged; they are expected outcomes, not server warnings.
+Background failures that cannot be tied to an account are stored without a
+scope and are not shown in a private account console.
+
+Each entry records the scope, severity, source, error code, message, optional
+stack trace, request path, and trace id when available. Gateway credentials
+authenticate outside the browser session, so the gateway records the credential's
+scope on the request before the error advice runs.
+
+The console reads:
+
+```text
+GET /api/v1/diagnostics?level=WARN|ERROR&cursor=<cursor>&limit=50
+```
+
+Only the signed-in account's own entries are returned. The first page includes
+current warning and error totals; later pages use the returned cursor. Entries
+are retained for 14 days and capped at 5,000 per scope by default. Both limits
+are configurable (`GOVERNANCE_DIAGNOSTICS_RETENTION_DAYS` and
+`GOVERNANCE_DIAGNOSTICS_MAX_ENTRIES_PER_SCOPE`).
+
 ### Manage human accounts
 
 People sign in with an email address, a password, and an authenticator code.
 Accounts support:
 
-- email verification;
 - mandatory authenticator enrollment;
 - ten single-use recovery codes;
 - persistent sessions;
@@ -128,6 +160,76 @@ Accounts support:
 
 Each person has a private scope. Their traces, approvals, and client credentials
 are not shared with other people.
+
+### Authentication response format
+
+Authentication endpoints (`/api/v1/auth/**` and `/api/v1/session/context`) use a
+single response envelope:
+
+```json
+{
+  "CODE": "OK",
+  "MESSAGE": "OK",
+  "DATA": {}
+}
+```
+
+Authentication failures use the same envelope, with the error code and message
+at the top level and diagnostic details in `DATA`:
+
+```json
+{
+  "CODE": "SIGN_IN_FAILED",
+  "MESSAGE": "Invalid email or password.",
+  "DATA": {
+    "correlationId": "fcdcb88c-4077-49b5-ae74-cde84d08efc6",
+    "retryAfterSeconds": null,
+    "fieldErrors": null
+  }
+}
+```
+
+`DATA` contains the endpoint payload on success and may be `null` for operations
+with no payload. Operations that return HTTP `204 No Content`, such as password
+reset consumption and sign-out, have no response body by HTTP specification.
+Other APIs keep their existing contracts. The OpenAI-compatible gateway
+deliberately does not use this envelope because OpenAI clients expect their own
+error shape.
+
+### Access control
+
+Human access combines roles, resource/action permissions, and the private scope:
+
+| Role | Grants |
+| :--- | :--- |
+| `user` | Own account, credentials, groups, traces, diagnostics, and usage |
+| `gateway-user` | Use the model gateway; derived from `gateway_entitlement` |
+| `operator` | Account metadata and future account-administration capabilities |
+| `auditor` | Read redacted authorization audit records |
+
+Every active account also carries `user`, so `operator` and `auditor` add
+capabilities on top rather than replacing ordinary access. They still cannot
+read another account's traces, diagnostics, or credentials: the scope predicate
+remains authoritative.
+
+Permissions such as `trace:read`, `diagnostic:read`, `credential:manage`, and
+`usage:read` are checked at the MVC boundary with `@RequiresPermission`. They do
+not replace the per-account `scope_id` predicate: every trace, event, log, usage,
+and credential query remains scoped to the authenticated account. Cross-scope
+resource reads return 404 rather than disclosing that the row exists.
+
+The gateway and hook-ingestion endpoints authenticate with runtime credentials,
+not a browser session, so their access is enforced by the credential and gateway
+entitlement checks rather than the human permission interceptor.
+
+`operator` and `auditor` are reserved for a future application-local role
+store and cannot be assigned in this build. There is no public admin website;
+account and gateway administration remain host-operator CLI tasks. Browser
+permissions are returned by `/api/v1/session/context` so the web app can hide
+unavailable pages, but the backend remains the authority.
+
+Set `GOVERNANCE_AUTHZ_MODE` to `enforce` (default), `shadow` (evaluate and record
+would-be denials without blocking), or `off` for local rollback.
 
 ### Administer the deployment
 
@@ -193,7 +295,7 @@ prompt. The provider key stays on the server.
 At a high level, a deployment needs:
 
 - a PostgreSQL database;
-- an SMTP relay for verification and password-reset email;
+- an SMTP relay for password-reset email;
 - the governance backend;
 - the web app, served on the same origin as the API;
 - HTTPS in front of both;
@@ -454,6 +556,9 @@ supports `stream_options`.
 | `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | Langfuse origin or self-hosted origin |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | empty | Langfuse project keys |
 | `LANGFUSE_CAPTURE_INPUT` / `LANGFUSE_CAPTURE_OUTPUT` | `true` | Include redacted prompt and output content |
+| `GOVERNANCE_DIAGNOSTICS_RETENTION_DAYS` | `14` | Days to keep warning/error console entries |
+| `GOVERNANCE_DIAGNOSTICS_MAX_ENTRIES_PER_SCOPE` | `5000` | Maximum retained entries per account scope |
+| `GOVERNANCE_AUTHZ_MODE` | `enforce` | `enforce`, `shadow`, or `off` |
 
 #### Current gateway limits
 
@@ -565,9 +670,9 @@ the new human message, not hidden reasoning, later model output, or tool actions
 
 ## Troubleshooting
 
-**No verification email arrives**  
+**No password-reset email arrives**  
 Check the SMTP configuration and the captured mail sink if one is in use. A
-verification link is single-use and expires; request a new one if needed.
+reset link is single-use and expires; request a new one if needed.
 
 **Sign-in fails**  
 Sign-in needs the password plus a current authenticator code or an unused

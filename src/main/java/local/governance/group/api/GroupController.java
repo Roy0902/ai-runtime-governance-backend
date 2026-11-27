@@ -5,6 +5,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.UUID;
 import local.governance.api.APIException;
+import local.governance.authorization.Permission;
+import local.governance.authorization.RequiresPermission;
 import local.governance.gateway.GatewayCredentialService;
 import local.governance.gateway.GatewayCredentialService.Issued;
 import local.governance.gateway.api.GatewaySetupFactory;
@@ -32,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/account/groups")
+@RequiresPermission(Permission.GROUP_READ)
 public class GroupController {
 
     private final AppUserService users;
@@ -55,6 +58,7 @@ public class GroupController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @RequiresPermission(Permission.GROUP_MANAGE)
     public GroupSummary create(@RequestBody(required = false) CreateGroupRequest body) {
         users.requireRecentAuth();
         AppUser user = users.requireCurrentUser();
@@ -74,6 +78,7 @@ public class GroupController {
     }
 
     @PostMapping("/join")
+    @RequiresPermission(Permission.GROUP_MANAGE)
     public GroupSummary join(@RequestBody(required = false) JoinRequest body) {
         users.requireRecentAuth();
         AppUser user = users.requireCurrentUser();
@@ -82,6 +87,7 @@ public class GroupController {
 
     @PostMapping("/{groupId}/invites")
     @ResponseStatus(HttpStatus.CREATED)
+    @RequiresPermission(Permission.GROUP_MANAGE)
     public IssuedInvite invite(
             @PathVariable UUID groupId,
             @RequestBody(required = false) InviteRequest body,
@@ -98,6 +104,7 @@ public class GroupController {
 
     @DeleteMapping("/{groupId}/invites/{inviteId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequiresPermission(Permission.GROUP_MANAGE)
     public void revokeInvite(@PathVariable UUID groupId, @PathVariable UUID inviteId) {
         users.requireRecentAuth();
         AppUser user = users.requireCurrentUser();
@@ -106,6 +113,7 @@ public class GroupController {
 
     @DeleteMapping("/{groupId}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequiresPermission(Permission.GROUP_MANAGE)
     public void removeMember(@PathVariable UUID groupId, @PathVariable UUID userId) {
         users.requireRecentAuth();
         AppUser user = users.requireCurrentUser();
@@ -114,6 +122,7 @@ public class GroupController {
 
     @PostMapping("/{groupId}/gateway-keys")
     @ResponseStatus(HttpStatus.CREATED)
+    @RequiresPermission(Permission.GROUP_MANAGE)
     public GatewaySetupResponse issueKey(
             @PathVariable UUID groupId,
             @RequestBody(required = false) KeyRequest body,
@@ -135,6 +144,7 @@ public class GroupController {
     }
 
     @PutMapping("/{groupId}/provider-credentials/{provider}")
+    @RequiresPermission(Permission.GROUP_MANAGE)
     public Summary saveProvider(
             @PathVariable UUID groupId,
             @PathVariable String provider,
@@ -151,6 +161,7 @@ public class GroupController {
 
     @DeleteMapping("/{groupId}/provider-credentials/{provider}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequiresPermission(Permission.GROUP_MANAGE)
     public void deleteProvider(@PathVariable UUID groupId, @PathVariable String provider) {
         users.requireRecentAuth();
         AppUser user = users.requireCurrentUser();

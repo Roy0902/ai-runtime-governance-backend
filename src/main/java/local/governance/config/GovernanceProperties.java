@@ -20,6 +20,8 @@ public class GovernanceProperties {
     private LangfuseProperties langfuse = new LangfuseProperties();
     private CredentialProperties credentials = new CredentialProperties();
     private PricingProperties pricing = new PricingProperties();
+    private DiagnosticsProperties diagnostics = new DiagnosticsProperties();
+    private AuthorizationProperties authz = new AuthorizationProperties();
 
     public String getBaseUrl() {
         return baseUrl;
@@ -106,6 +108,55 @@ public class GovernanceProperties {
 
     public void setPricing(PricingProperties pricing) {
         this.pricing = pricing;
+    }
+
+    public DiagnosticsProperties getDiagnostics() {
+        return diagnostics;
+    }
+
+    public void setDiagnostics(DiagnosticsProperties diagnostics) {
+        this.diagnostics = diagnostics;
+    }
+
+    public AuthorizationProperties getAuthz() {
+        return authz;
+    }
+
+    public void setAuthz(AuthorizationProperties authz) {
+        this.authz = authz;
+    }
+
+    public static class AuthorizationProperties {
+        private String mode = "enforce";
+
+        public String getMode() {
+            return mode;
+        }
+
+        public void setMode(String mode) {
+            this.mode = mode;
+        }
+    }
+
+    public static class DiagnosticsProperties {
+        private int retentionDays = 14;
+        private int maxEntriesPerScope = 5_000;
+
+        public int getRetentionDays() {
+            return retentionDays;
+        }
+
+        public void setRetentionDays(int retentionDays) {
+            this.retentionDays = retentionDays;
+        }
+
+        public int getMaxEntriesPerScope() {
+            return maxEntriesPerScope;
+        }
+
+        public void setMaxEntriesPerScope(int maxEntriesPerScope) {
+            this.maxEntriesPerScope = maxEntriesPerScope;
+        }
     }
 
     public static class CredentialProperties {

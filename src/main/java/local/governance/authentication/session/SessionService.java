@@ -159,11 +159,11 @@ public class SessionService {
     public void requireCsrf(HttpServletRequest request, Current current) {
         String origin = request.getHeader(HttpHeaders.ORIGIN);
         if (origin != null && !originAllowed(origin)) {
-            throw new APIException("CSRF_REJECTED", "Your session changed. Reload the page and try again.");
+            throw new APIException("CSRF_REJECTED", "Session expired. Reload and try again.");
         }
         String header = request.getHeader("X-CSRF-Token");
         if (header == null || header.isBlank()) {
-            throw new APIException("CSRF_REJECTED", "Your session changed. Reload the page and try again.");
+            throw new APIException("CSRF_REJECTED", "Session expired. Reload and try again.");
         }
         boolean matches;
         try {
@@ -173,7 +173,7 @@ public class SessionService {
             matches = false;
         }
         if (!matches) {
-            throw new APIException("CSRF_REJECTED", "Your session changed. Reload the page and try again.");
+            throw new APIException("CSRF_REJECTED", "Session expired. Reload and try again.");
         }
     }
 
@@ -187,7 +187,7 @@ public class SessionService {
             return;
         }
         Current current = read(request)
-                .orElseThrow(() -> new APIException("CSRF_REJECTED", "Your session changed. Reload the page and try again."));
+                .orElseThrow(() -> new APIException("CSRF_REJECTED", "Session expired. Reload and try again."));
         requireCsrf(request, current);
     }
 
@@ -198,7 +198,7 @@ public class SessionService {
 
     public void requireRecentAuth(Current current) {
         if (!hasRecentAuth(current)) {
-            throw new APIException("RECENT_AUTH_REQUIRED", "Confirm your identity to continue.");
+            throw new APIException("RECENT_AUTH_REQUIRED", "Recent sign-in expired. Confirm your identity.");
         }
     }
 

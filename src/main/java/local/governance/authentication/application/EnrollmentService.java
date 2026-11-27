@@ -111,20 +111,20 @@ public class EnrollmentService {
         Instant now = clock.instant();
         UUID operationId = requireOperationId(body.operationId());
         OperationRow operation = repository.lockOperation(operationId)
-                .orElseThrow(() -> new APIException("STALE_OPERATION", "This setup is no longer current. Start again."));
+                .orElseThrow(() -> new APIException("STALE_OPERATION", "Setup expired. Start again."));
         if (!account.id().equals(operation.accountId()) || !"PENDING".equals(operation.state())
                 || !current.purpose().equals(operation.purpose())) {
-            throw new APIException("STALE_OPERATION", "This setup is no longer current. Start again.");
+            throw new APIException("STALE_OPERATION", "Setup expired. Start again.");
         }
         if (!now.isBefore(operation.expiresAt())) {
-            throw new APIException("OPERATION_EXPIRED", "This setup expired. Start again.");
+            throw new APIException("OPERATION_EXPIRED", "Setup expired. Start again.");
         }
         if (body.password() == null) {
-            throw APIException.invalid("password", "Enter your password.");
+            throw APIException.invalid("password", "Password required.");
         }
         verifyPassword(account, body.password());
         if (!body.recoveryCodesSaved()) {
-            throw APIException.invalid("recoveryCodesSaved", "Confirm that you saved your recovery codes.");
+            throw APIException.invalid("recoveryCodesSaved", "Confirm you saved the recovery codes.");
         }
         SeedRow seed = repository.seedById(operation.candidateSeedId()).orElseThrow(APIException::notFound);
         verifyCandidate(account, seed, body.authenticatorCode());
@@ -158,21 +158,21 @@ public class EnrollmentService {
         AccountRow account = repository.accountById(current.accountId()).orElseThrow(APIException::signInRequired);
         Instant now = clock.instant();
         OperationRow operation = repository.lockOperation(operationId)
-                .orElseThrow(() -> new APIException("STALE_OPERATION", "This setup is no longer current. Start again."));
+                .orElseThrow(() -> new APIException("STALE_OPERATION", "Setup expired. Start again."));
         if (!account.id().equals(operation.accountId()) || !"PENDING".equals(operation.state())
                 || !"AUTHENTICATOR_REPLACEMENT".equals(operation.purpose())) {
-            throw new APIException("STALE_OPERATION", "This setup is no longer current. Start again.");
+            throw new APIException("STALE_OPERATION", "Setup expired. Start again.");
         }
         if (!now.isBefore(operation.expiresAt())) {
-            throw new APIException("OPERATION_EXPIRED", "This setup expired. Start again.");
+            throw new APIException("OPERATION_EXPIRED", "Setup expired. Start again.");
         }
         if (!body.recoveryCodesSaved()) {
-            throw APIException.invalid("recoveryCodesSaved", "Confirm that you saved your recovery codes.");
+            throw APIException.invalid("recoveryCodesSaved", "Confirm you saved the recovery codes.");
         }
         SeedRow seed = repository.seedById(operation.candidateSeedId()).orElseThrow(APIException::notFound);
         verifyCandidate(account, seed, body.authenticatorCode());
         if (faults.enabled("account-disable")) {
-            throw new APIException("STALE_OPERATION", "This setup is no longer current. Start again.");
+            throw new APIException("STALE_OPERATION", "Setup expired. Start again.");
         }
         repository.activeSeed(account.id()).ifPresent((old) -> repository.retireSeed(old.id(), now));
         repository.activeRecoverySet(account.id()).ifPresent((old) -> repository.revokeRecoverySet(old.id(), now));
@@ -211,16 +211,16 @@ public class EnrollmentService {
         AccountRow account = repository.accountById(current.accountId()).orElseThrow(APIException::signInRequired);
         Instant now = clock.instant();
         OperationRow operation = repository.lockOperation(operationId)
-                .orElseThrow(() -> new APIException("STALE_OPERATION", "This setup is no longer current. Start again."));
+                .orElseThrow(() -> new APIException("STALE_OPERATION", "Setup expired. Start again."));
         if (!account.id().equals(operation.accountId()) || !"PENDING".equals(operation.state())
                 || !"RECOVERY_CODE_GENERATION".equals(operation.purpose())) {
-            throw new APIException("STALE_OPERATION", "This setup is no longer current. Start again.");
+            throw new APIException("STALE_OPERATION", "Setup expired. Start again.");
         }
         if (!now.isBefore(operation.expiresAt())) {
-            throw new APIException("OPERATION_EXPIRED", "This setup expired. Start again.");
+            throw new APIException("OPERATION_EXPIRED", "Setup expired. Start again.");
         }
         if (!body.recoveryCodesSaved()) {
-            throw APIException.invalid("recoveryCodesSaved", "Confirm that you saved your recovery codes.");
+            throw APIException.invalid("recoveryCodesSaved", "Confirm you saved the recovery codes.");
         }
         repository.activeRecoverySet(account.id()).ifPresent((old) -> repository.revokeRecoverySet(old.id(), now));
         repository.activateRecoverySet(operation.recoverySetId(), now);
@@ -249,7 +249,7 @@ public class EnrollmentService {
                 .filter((candidate) -> current.accountId().equals(candidate.accountId()))
                 .orElseThrow(APIException::notFound);
         if (!"PENDING".equals(operation.state())) {
-            throw new APIException("STALE_OPERATION", "This operation is no longer current.");
+            throw new APIException("STALE_OPERATION", "Setup expired.");
         }
         repository.cancelOperation(operation.id(), clock.instant());
     }
@@ -272,14 +272,14 @@ public class EnrollmentService {
 
     private UUID requireOperationId(UUID operationId) {
         if (operationId == null) {
-            throw APIException.invalid("operationId", "Provide a valid operation ID.");
+            throw APIException.invalid("operationId", "Invalid setup. Start again.");
         }
         return operationId;
     }
 
     private void insertOperation(OperationRow operation) {
         if (!repository.insertOperation(operation)) {
-            throw new APIException("STALE_OPERATION", "This setup is no longer current. Start again.");
+            throw new APIException("STALE_OPERATION", "Setup expired. Start again.");
         }
     }
 
@@ -306,18 +306,18 @@ public class EnrollmentService {
         PasswordHashService.Verification verification = hashLimiter.submit(
                 () -> passwords.verify(password == null ? "" : password, account.passwordHash()));
         if (verification == PasswordHashService.Verification.FAILED) {
-            throw APIException.signInFailed();
+            throw APIException.invalidPassword();
         }
     }
 
     private void verifyCandidate(AccountRow account, SeedRow seed, String code) {
         if (!totp.hasValidCodeFormat(code)) {
-            throw APIException.invalid("authenticatorCode", "Enter a six-digit authenticator code.");
+            throw APIException.invalid("authenticatorCode", "Authenticator code must be 6 digits.");
         }
         String secret = factors.decryptSeed(account, seed);
         OptionalLong step = totp.verify(secret, code, clock.instant());
         if (step.isEmpty() || !repository.recordTotpStep(account.id(), step.getAsLong(), clock.instant())) {
-            throw APIException.signInFailed();
+            throw APIException.invalidAuthenticatorCode();
         }
     }
 

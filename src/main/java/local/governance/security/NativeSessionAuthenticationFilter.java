@@ -18,8 +18,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Bridges the existing native __Host-arg-session cookie into Spring Security so
- * native and Keycloak sessions can use the same application API.
+ * Bridges the native __Host-arg-session cookie into Spring Security.
  */
 public class NativeSessionAuthenticationFilter extends OncePerRequestFilter {
 

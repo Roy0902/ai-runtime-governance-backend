@@ -2,6 +2,8 @@ package local.governance.gateway.api;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
+import local.governance.authorization.Permission;
+import local.governance.authorization.RequiresPermission;
 import local.governance.gateway.LangfuseObservationClient;
 import local.governance.gateway.UsageReadService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/usage")
+@RequiresPermission(Permission.USAGE_READ)
 public class UsageController {
 
     private final UsageReadService service;

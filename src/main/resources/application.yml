@@ -32,8 +32,6 @@ management:
 
 governance:
   base-url: ${GOVERNANCE_BASE_URL:http://127.0.0.1:5173}
-  iam:
-    mode: ${GOVERNANCE_IAM_MODE:native}
   admin:
     allowed-os-users: ${GOVERNANCE_ADMIN_USERS:${user.name}}
   guardrails:
@@ -88,3 +86,8 @@ governance:
       #   output-per-million: 10.00
       #   cached-input-per-million: 1.25
       #   reasoning-output-per-million: 10.00
+  diagnostics:
+    retention-days: ${GOVERNANCE_DIAGNOSTICS_RETENTION_DAYS:14}
+    max-entries-per-scope: ${GOVERNANCE_DIAGNOSTICS_MAX_ENTRIES_PER_SCOPE:5000}
+  authz:
+    mode: ${GOVERNANCE_AUTHZ_MODE:enforce}
