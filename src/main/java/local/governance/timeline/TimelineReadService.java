@@ -337,7 +337,7 @@ public class TimelineReadService {
             case "prompt" -> new EventMetadataResponse(
                     row.guardOutcome(), null, row.ruleIds(), null, null, null, null, null, null);
             case "guard" -> new EventMetadataResponse(
-                    null, row.guardOutcome(), row.ruleIds(), row.policyId(), row.policyVersion(),
+                    row.guardOutcome(), row.guardOutcome(), row.ruleIds(), row.policyId(), row.policyVersion(),
                     null, null, null, null);
             case "approval" -> new EventMetadataResponse(
                     null, null, row.ruleIds(), null, null, row.approvalId(), row.approvalState(),

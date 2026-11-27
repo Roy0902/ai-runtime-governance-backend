@@ -1,9 +1,11 @@
 package local.governance.guard;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -61,31 +63,68 @@ public final class GuardDetectorCatalog {
         this.core = Objects.requireNonNull(core);
     }
 
+    public List<GuardRule> rules() {
+        return RULES;
+    }
+
     public GuardResult evaluate(String policyId, String policyVersion, String message) {
-        GuardResult validation = core.evaluate(policyId, policyVersion, message, RULES, List.of());
+        return evaluate(policyId, policyVersion, message, allRuleIds());
+    }
+
+    public GuardResult evaluate(
+            String policyId,
+            String policyVersion,
+            String message,
+            Set<String> enabledRuleIds) {
+        Set<String> enabled = enabledRuleIds == null ? Set.of() : enabledRuleIds;
+        List<GuardRule> rules = RULES.stream().filter((rule) -> enabled.contains(rule.id())).toList();
+        GuardResult validation = core.evaluate(policyId, policyVersion, message, rules, List.of());
         if (validation instanceof GuardResult.GuardFailure) {
             return validation;
         }
-        return core.evaluate(policyId, policyVersion, message, RULES, detectFindings(message));
+        return core.evaluate(
+                policyId, policyVersion, message, rules, detectFindings(message, enabled));
     }
 
-    private static List<GuardFinding> detectFindings(String message) {
+    private static Set<String> allRuleIds() {
+        Set<String> ids = new LinkedHashSet<>();
+        for (GuardRule rule : RULES) {
+            ids.add(rule.id());
+        }
+        return Set.copyOf(ids);
+    }
+
+    private static List<GuardFinding> detectFindings(String message, Set<String> enabled) {
         int[] codePointOffsets = codePointOffsets(message);
         List<GuardFinding> findings = new ArrayList<>();
-        List<Span> credentialValues = addCredentialFindings(message, codePointOffsets, findings);
+        List<Span> credentialValues = enabled.contains(CREDENTIAL.id())
+                ? addCredentialFindings(message, codePointOffsets, findings)
+                : List.of();
 
-        for (Pattern pattern : API_TOKEN_PATTERNS) {
-            addMatches(message, pattern, API_TOKEN, codePointOffsets, findings,
-                    (start, end) -> !containedBy(start, end, credentialValues));
+        if (enabled.contains(API_TOKEN.id())) {
+            for (Pattern pattern : API_TOKEN_PATTERNS) {
+                addMatches(message, pattern, API_TOKEN, codePointOffsets, findings,
+                        (start, end) -> !containedBy(start, end, credentialValues));
+            }
         }
-        addMatches(message, EMAIL_PATTERN, EMAIL, codePointOffsets, findings,
-                (start, end) -> validEmail(message.substring(start, end)));
-        addMatches(message, PHONE_PATTERN, PHONE, codePointOffsets, findings, (start, end) -> true);
-        addMatches(message, CARD_PATTERN, CARD, codePointOffsets, findings,
-                (start, end) -> validLuhn(message.substring(start, end)));
-        addMatches(message, IBAN_PATTERN, FINANCIAL, codePointOffsets, findings,
-                (start, end) -> validIban(message.substring(start, end)));
-        if (findings.size() <= GuardDecisionCore.MAX_FINDINGS && containsInjectionIndicator(message)) {
+        if (enabled.contains(EMAIL.id())) {
+            addMatches(message, EMAIL_PATTERN, EMAIL, codePointOffsets, findings,
+                    (start, end) -> validEmail(message.substring(start, end)));
+        }
+        if (enabled.contains(PHONE.id())) {
+            addMatches(message, PHONE_PATTERN, PHONE, codePointOffsets, findings, (start, end) -> true);
+        }
+        if (enabled.contains(CARD.id())) {
+            addMatches(message, CARD_PATTERN, CARD, codePointOffsets, findings,
+                    (start, end) -> validLuhn(message.substring(start, end)));
+        }
+        if (enabled.contains(FINANCIAL.id())) {
+            addMatches(message, IBAN_PATTERN, FINANCIAL, codePointOffsets, findings,
+                    (start, end) -> validIban(message.substring(start, end)));
+        }
+        if (enabled.contains(INJECTION.id())
+                && findings.size() <= GuardDecisionCore.MAX_FINDINGS
+                && containsInjectionIndicator(message)) {
             findings.add(new GuardFinding(INJECTION.id(), null, null));
         }
         return List.copyOf(findings);

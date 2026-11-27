@@ -36,6 +36,8 @@ import local.governance.config.GovernanceProperties;
 import local.governance.gateway.GatewayConversationRepository.Row;
 import local.governance.gateway.GatewayCredentialService.Principal;
 import local.governance.guard.GuardOutcome;
+import local.governance.guard.GuardPolicyService;
+import local.governance.guard.GuardSkillEvaluator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -51,6 +53,8 @@ class GatewayServiceTest {
 
     private GovernanceProperties properties;
     private GatewayGuardrail guardrail;
+    private GuardPolicyService guardPolicies;
+    private GuardSkillEvaluator skillEvaluator;
     private GatewayConversationService conversations;
     private GatewayTurnRecorder turnRecorder;
     private GatewayTraceRecorder traces;
@@ -66,6 +70,10 @@ class GatewayServiceTest {
         properties.getGateway().setRequestsPerMinute(1_000);
         properties.getGateway().setMaxConcurrentUpstream(4);
         guardrail = mock(GatewayGuardrail.class);
+        guardPolicies = mock(GuardPolicyService.class);
+        skillEvaluator = mock(GuardSkillEvaluator.class);
+        when(guardPolicies.resolve(anyString())).thenReturn(
+                new GuardPolicyService.Snapshot("builtin", 1, java.util.Set.of(), java.util.List.of()));
         conversations = mock(GatewayConversationService.class);
         turnRecorder = mock(GatewayTurnRecorder.class);
         traces = mock(GatewayTraceRecorder.class);
@@ -83,6 +91,8 @@ class GatewayServiceTest {
                 properties,
                 new GatewayRequestParser(objectMapper),
                 guardrail,
+                guardPolicies,
+                skillEvaluator,
                 conversations,
                 turnRecorder,
                 traces,
@@ -105,7 +115,7 @@ class GatewayServiceTest {
                 {"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}],
                 "usage":{"prompt_tokens":3,"completion_tokens":1}}
                 """;
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         when(upstream.sendChatCompletion(
                     any(), eq(false), any()))
@@ -150,7 +160,7 @@ class GatewayServiceTest {
         GatewayObservationExporter exporter = mock(GatewayObservationExporter.class);
         when(exporter.export(any())).thenReturn("0123456789abcdef");
         GatewayService withExporter = serviceWithExporter(exporter);
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         when(upstream.sendChatCompletion(any(), eq(false), any()))
                 .thenReturn(httpResponse(
@@ -188,7 +198,7 @@ class GatewayServiceTest {
                 "Person@Example.test",
                 "Person Example",
                 null);
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         when(upstream.sendChatCompletion(any(), eq(false), any()))
                 .thenReturn(httpResponse(200, "application/json", "{\"choices\":[]}"));
@@ -214,7 +224,7 @@ class GatewayServiceTest {
     void fallsBackToTheConversationButDropsUnusableSessionIds() throws Exception {
         GatewayObservationExporter exporter = mock(GatewayObservationExporter.class);
         GatewayService withExporter = serviceWithExporter(exporter);
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         when(upstream.sendChatCompletion(any(), eq(false), any()))
                 .thenReturn(httpResponse(200, "application/json", "{\"choices\":[]}"));
@@ -242,7 +252,7 @@ class GatewayServiceTest {
         UUID sessionTrace = UUID.randomUUID();
         when(traces.resolveTraceId(scopeId, scopeId + ":agent-session-9"))
                 .thenReturn(sessionTrace);
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         when(upstream.sendChatCompletion(any(), eq(false), any()))
                 .thenReturn(httpResponse(200, "application/json", "{\"choices\":[]}"));
@@ -277,7 +287,7 @@ class GatewayServiceTest {
         byte[] request = bytes("""
                 {"model":"gpt-4o","messages":[{"role":"user","content":"email person@example.test"}]}
                 """);
-        when(guardrail.evaluate("email person@example.test")).thenReturn(
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("email person@example.test"))).thenReturn(
                 new GatewayGuardrail.Decision(
                         GuardOutcome.REDACT,
                         "email [REDACTED_EMAIL]",
@@ -299,7 +309,7 @@ class GatewayServiceTest {
 
     @Test
     void neverForwardsADeniedTurn() {
-        when(guardrail.evaluate("bad")).thenReturn(
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("bad"))).thenReturn(
                 new GatewayGuardrail.Decision(GuardOutcome.DENY, "bad", List.of("FX-DENY"), List.of()));
 
         APIException exception = assertThrows(
@@ -325,7 +335,7 @@ class GatewayServiceTest {
 
     @Test
     void neverForwardsAPromptThatNeedsApprovalInThisSlice() {
-        when(guardrail.evaluate("inject")).thenReturn(
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("inject"))).thenReturn(
                 new GatewayGuardrail.Decision(
                         GuardOutcome.REQUIRE_APPROVAL, "inject", List.of("FX-INJECTION"), List.of()));
 
@@ -341,7 +351,7 @@ class GatewayServiceTest {
 
     @Test
     void neverForwardsWhenTheGuardCannotEvaluate() {
-        when(guardrail.evaluate("boom")).thenReturn(
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("boom"))).thenReturn(
                 new GatewayGuardrail.Decision(null, "boom", List.of(), List.of("INVALID_TEXT")));
 
         APIException exception = assertThrows(
@@ -360,7 +370,7 @@ class GatewayServiceTest {
     @Test
     void recoversAContinuationWhenTheGuardedTurnRecordIsMissing() throws Exception {
         when(conversations.find(scopeId, "conversation-key")).thenReturn(Optional.empty());
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(
                         GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         when(turnRecorder.recordGuardedTurn(
@@ -400,7 +410,7 @@ class GatewayServiceTest {
     @Test
     void doesNotForwardARecoveredContinuationWhenTheGuardedHumanTurnIsDenied() {
         when(conversations.find(scopeId, "conversation-key")).thenReturn(Optional.empty());
-        when(guardrail.evaluate("bad"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("bad")))
                 .thenReturn(new GatewayGuardrail.Decision(
                         GuardOutcome.DENY, "bad", List.of("FX-DENY"), List.of()));
 
@@ -429,7 +439,7 @@ class GatewayServiceTest {
                 true,
                 NOW,
                 NOW.plusSeconds(600))));
-        when(guardrail.evaluate("email person@example.test")).thenReturn(
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("email person@example.test"))).thenReturn(
                 new GatewayGuardrail.Decision(
                         GuardOutcome.REDACT,
                         "email [REDACTED_EMAIL]",
@@ -464,7 +474,7 @@ class GatewayServiceTest {
 
     @Test
     void preservesAnUpstreamErrorStatusAndMarksTheTraceFailed() throws Exception {
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         when(upstream.sendChatCompletion(
                     any(), eq(false), any()))
@@ -485,7 +495,7 @@ class GatewayServiceTest {
 
     @Test
     void marksTheTraceFailedWhenDispatchFails() {
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         when(upstream.sendChatCompletion(
                     any(), eq(false), any()))
@@ -509,7 +519,7 @@ class GatewayServiceTest {
     @Test
     void injectsStreamUsageWhenConfigured() throws Exception {
         properties.getGateway().setForceStreamUsage(true);
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         ArgumentCaptor<byte[]> forwarded = ArgumentCaptor.forClass(byte[].class);
         when(upstream.sendChatCompletion(
@@ -529,7 +539,7 @@ class GatewayServiceTest {
         byte[] request = bytes("""
                 {"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}
                 """);
-        when(guardrail.evaluate("hello"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("hello")))
                 .thenReturn(new GatewayGuardrail.Decision(GuardOutcome.ALLOW, "hello", List.of(), List.of()));
         ArgumentCaptor<byte[]> forwarded = ArgumentCaptor.forClass(byte[].class);
         when(upstream.sendChatCompletion(
@@ -549,7 +559,7 @@ class GatewayServiceTest {
                   {"type":"image_url","image_url":{"url":"https://example.test/x.png"}}
                 ]}]}
                 """);
-        when(guardrail.evaluate("describe\n[image]"))
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("describe\n[image]")))
                 .thenReturn(new GatewayGuardrail.Decision(
                         GuardOutcome.ALLOW, "describe\n[image]", List.of(), List.of()));
         ArgumentCaptor<byte[]> forwarded = ArgumentCaptor.forClass(byte[].class);
@@ -585,7 +595,7 @@ class GatewayServiceTest {
                   {"type":"image_url","image_url":{"url":"https://example.test/x.png"}}
                 ]}]}
                 """);
-        when(guardrail.evaluate("email person@example.test\n[image]")).thenReturn(
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("email person@example.test\n[image]"))).thenReturn(
                 new GatewayGuardrail.Decision(
                         GuardOutcome.REDACT,
                         "email [REDACTED_EMAIL]\n[image]",
@@ -617,7 +627,7 @@ class GatewayServiceTest {
                 false,
                 NOW,
                 NOW.plusSeconds(600))));
-        when(guardrail.evaluate("email person@example.test\n[image]")).thenReturn(
+        when(guardrail.evaluate(any(GuardPolicyService.Snapshot.class), eq("email person@example.test\n[image]"))).thenReturn(
                 new GatewayGuardrail.Decision(
                         GuardOutcome.REDACT,
                         "email [REDACTED_EMAIL]\n[image]",
@@ -658,6 +668,8 @@ class GatewayServiceTest {
                 properties,
                 new GatewayRequestParser(objectMapper),
                 guardrail,
+                guardPolicies,
+                skillEvaluator,
                 conversations,
                 turnRecorder,
                 traces,

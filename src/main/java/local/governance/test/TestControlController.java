@@ -23,6 +23,7 @@ import local.governance.config.EvidenceMetadataExporter;
 import local.governance.config.GovernanceProperties;
 import local.governance.config.MutableClock;
 import local.governance.config.TestFaultRegistry;
+import local.governance.guard.GuardPolicyService;
 import local.governance.integration.HookCredentialRepository;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,6 +50,7 @@ public class TestControlController {
     private final PasswordHashService passwords;
     private final GovernanceProperties properties;
     private final HookCredentialRepository hookCredentials;
+    private final GuardPolicyService guardPolicies;
 
     public TestControlController(
             Clock clock,
@@ -60,7 +62,8 @@ public class TestControlController {
             HashWorkLimiter hashLimiter,
             PasswordHashService passwords,
             GovernanceProperties properties,
-            HookCredentialRepository hookCredentials) {
+            HookCredentialRepository hookCredentials,
+            GuardPolicyService guardPolicies) {
         this.clock = clock;
         this.repository = repository;
         this.faults = faults;
@@ -71,6 +74,7 @@ public class TestControlController {
         this.passwords = passwords;
         this.properties = properties;
         this.hookCredentials = hookCredentials;
+        this.guardPolicies = guardPolicies;
     }
 
     @PostMapping("/clock")
@@ -135,6 +139,7 @@ public class TestControlController {
         check(token);
         repository.resetTestState();
         hookCredentials.deleteAll();
+        guardPolicies.resetTestState();
         faults.clear();
         dispatchState.clear();
         if (clock instanceof MutableClock mutable) {
@@ -142,6 +147,12 @@ public class TestControlController {
             writeClockSnapshot(mutable.instant());
         }
         return Map.of("ok", true);
+    }
+
+    @PostMapping("/operators")
+    public Map<String, Object> operators(@RequestHeader(value = "X-Test-Token", required = false) String token) {
+        check(token);
+        return Map.of("emails", properties.getGuardrails().operatorList());
     }
 
     @PostMapping("/mail/flush")

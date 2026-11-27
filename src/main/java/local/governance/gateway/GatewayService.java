@@ -20,6 +20,8 @@ import local.governance.gateway.GatewayConversationRepository.Row;
 import local.governance.gateway.GatewayCredentialService.Principal;
 import local.governance.gateway.GatewayRequestParser.Parsed;
 import local.governance.guard.GuardOutcome;
+import local.governance.guard.GuardPolicyService;
+import local.governance.guard.GuardSkillEvaluator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -57,6 +59,8 @@ public class GatewayService {
     private final GovernanceProperties properties;
     private final GatewayRequestParser parser;
     private final GatewayGuardrail guardrail;
+    private final GuardPolicyService guardPolicies;
+    private final GuardSkillEvaluator skillEvaluator;
     private final GatewayConversationService conversations;
     private final GatewayTurnRecorder turnRecorder;
     private final GatewayTraceRecorder traces;
@@ -74,6 +78,8 @@ public class GatewayService {
             GovernanceProperties properties,
             GatewayRequestParser parser,
             GatewayGuardrail guardrail,
+            GuardPolicyService guardPolicies,
+            GuardSkillEvaluator skillEvaluator,
             GatewayConversationService conversations,
             GatewayTurnRecorder turnRecorder,
             GatewayTraceRecorder traces,
@@ -88,6 +94,8 @@ public class GatewayService {
         this.properties = properties;
         this.parser = parser;
         this.guardrail = guardrail;
+        this.guardPolicies = guardPolicies;
+        this.skillEvaluator = skillEvaluator;
         this.conversations = conversations;
         this.turnRecorder = turnRecorder;
         this.traces = traces;
@@ -242,7 +250,8 @@ public class GatewayService {
             String clientConversationId,
             String clientUserAgent,
             String sessionId) {
-        GatewayGuardrail.Decision decision = guardrail.evaluate(parsed.userText());
+        GuardPolicyService.Snapshot policy = guardPolicies.resolve(parsed.model());
+        GatewayGuardrail.Decision decision = guardrail.evaluate(policy, parsed.userText());
         UUID traceId = traces.resolveTraceId(principal.scopeId(), sessionId);
         String promptContent = promptContent(parsed.userText());
 
@@ -252,8 +261,8 @@ public class GatewayService {
                     traceId,
                     parsed.model(),
                     null,
-                    GatewayGuardrail.POLICY_ID,
-                    GatewayGuardrail.POLICY_VERSION,
+                    decision.policyId(),
+                    decision.policyVersion(),
                     List.of(),
                     true,
                     promptContent,
@@ -262,29 +271,63 @@ public class GatewayService {
                     "GUARD_EVALUATION_FAILED",
                     "The prompt guard could not evaluate this message, so it was not forwarded.");
         }
-        if (decision.outcome() == GuardOutcome.DENY) {
+        GuardOutcome outcome = decision.outcome();
+        java.util.List<String> ruleIds = new java.util.ArrayList<>(decision.ruleIds());
+        if (outcome != GuardOutcome.DENY && !policy.skills().isEmpty()) {
+            try {
+                java.util.List<GuardSkillEvaluator.Verdict> verdicts = skillEvaluator.evaluate(
+                        policy.skills(),
+                        outcome == GuardOutcome.REDACT ? decision.message() : parsed.userText());
+                for (GuardSkillEvaluator.Verdict verdict : verdicts) {
+                    ruleIds.add("SKILL:" + verdict.skillKey());
+                    if (verdict.outcome() == GuardOutcome.DENY) {
+                        outcome = GuardOutcome.DENY;
+                    } else if (verdict.outcome() == GuardOutcome.REQUIRE_APPROVAL
+                            && outcome != GuardOutcome.DENY) {
+                        outcome = GuardOutcome.REQUIRE_APPROVAL;
+                    }
+                }
+            } catch (GuardSkillEvaluator.SkillFailure failure) {
+                traces.blocked(
+                        principal.scopeId(),
+                        traceId,
+                        parsed.model(),
+                        null,
+                        decision.policyId(),
+                        decision.policyVersion(),
+                        List.of(),
+                        true,
+                        promptContent,
+                        sessionId);
+                throw new APIException(
+                        "GUARD_EVALUATION_FAILED",
+                        "The guard skill could not evaluate this message, so it was not forwarded.");
+            }
+        }
+        List<String> finalRuleIds = List.copyOf(new java.util.LinkedHashSet<>(ruleIds));
+        if (outcome == GuardOutcome.DENY) {
             traces.blocked(
                     principal.scopeId(),
                     traceId,
                     parsed.model(),
                     GuardOutcome.DENY,
-                    GatewayGuardrail.POLICY_ID,
-                    GatewayGuardrail.POLICY_VERSION,
-                    decision.ruleIds(),
+                    decision.policyId(),
+                    decision.policyVersion(),
+                    finalRuleIds,
                     false,
                     promptContent,
                     sessionId);
             throw new APIException("GUARD_DENIED", "The governance guard denied this prompt.");
         }
-        if (decision.outcome() == GuardOutcome.REQUIRE_APPROVAL) {
+        if (outcome == GuardOutcome.REQUIRE_APPROVAL) {
             traces.blocked(
                     principal.scopeId(),
                     traceId,
                     parsed.model(),
                     GuardOutcome.REQUIRE_APPROVAL,
-                    GatewayGuardrail.POLICY_ID,
-                    GatewayGuardrail.POLICY_VERSION,
-                    decision.ruleIds(),
+                    decision.policyId(),
+                    decision.policyVersion(),
+                    finalRuleIds,
                     false,
                     promptContent,
                     sessionId);
@@ -296,6 +339,7 @@ public class GatewayService {
         byte[] forwardBody = withStreamUsage(
                 parsed,
                 rewrite(
+                        policy,
                         parsed.body(),
                         parsed.userMessageIndex(),
                         parsed.userText(),
@@ -310,10 +354,10 @@ public class GatewayService {
                 principal.scopeId(),
                 traceId,
                 parsed.model(),
-                decision.outcome(),
-                GatewayGuardrail.POLICY_ID,
-                GatewayGuardrail.POLICY_VERSION,
-                decision.ruleIds(),
+                outcome,
+                decision.policyId(),
+                decision.policyVersion(),
+                finalRuleIds,
                 conversationKey,
                 conversations.messageHash(parsed.userText()),
                 promptContent,
@@ -335,7 +379,7 @@ public class GatewayService {
                 forwardBody,
                 parsed.stream(),
                 decision.outcome() == GuardOutcome.REDACT ? decision.message() : parsed.userText(),
-                decision.outcome().name().toLowerCase(java.util.Locale.ROOT),
+                outcome.name().toLowerCase(java.util.Locale.ROOT),
                 promptEventId);
     }
 
@@ -398,8 +442,9 @@ public class GatewayService {
                 conversationKey,
                 conversation.guardedMessageHash(),
                 conversation.guardOutcome());
+        GuardPolicyService.Snapshot policy = guardPolicies.resolve(parsed.model());
         byte[] forwardBody = withStreamUsage(
-                parsed, rewrite(parsed.body(), -1, null, null, rawBody));
+                parsed, rewrite(policy, parsed.body(), -1, null, null, rawBody));
         return new Prepared(
                 conversation.traceId(),
                 principal.scopeId(),
@@ -715,6 +760,7 @@ public class GatewayService {
     }
 
     private byte[] rewrite(
+            GuardPolicyService.Snapshot policy,
             JsonNode body,
             int currentIndex,
             String originalText,
@@ -741,7 +787,7 @@ public class GatewayService {
             if (contentText == null) {
                 continue;
             }
-            GatewayGuardrail.Decision decision = guardrail.evaluate(contentText);
+            GatewayGuardrail.Decision decision = guardrail.evaluate(policy, contentText);
             if (decision.outcome() == GuardOutcome.REDACT
                     && !decision.message().equals(contentText)) {
                 ((ObjectNode) message).put("content", decision.message());

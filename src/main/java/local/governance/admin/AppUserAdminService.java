@@ -57,21 +57,33 @@ public class AppUserAdminService {
 
     @Transactional
     public Map<String, Object> grant(AppUserRow user, String reason, String operator, UUID correlationId) {
-        if (!"ACTIVE".equals(user.status()) || user.keycloakSub() == null || user.keycloakSub().isBlank()) {
-            throw new AdminException(4, "STATE_CONFLICT", "Account is not linked to an active Keycloak identity.");
+        if (!"ACTIVE".equals(user.status())) {
+            throw new AdminException(4, "STATE_CONFLICT", "Account is not active.");
         }
         if ("GRANTED".equals(user.gatewayEntitlement())) {
             return audit(user, "GATEWAY_GRANT", reason, operator, "NO_CHANGE", "[]", correlationId, false);
         }
         Instant now = clock.instant();
-        jdbc.sql("""
-                UPDATE app_user
-                SET gateway_entitlement = 'GRANTED', updated_at = :now, version = version + 1
-                WHERE id = :id
-                """)
-                .param("now", timestamp(now))
-                .param("id", user.id())
-                .update();
+        boolean nativeAccount = user.keycloakSub() == null || user.keycloakSub().isBlank();
+        if (nativeAccount) {
+            jdbc.sql("""
+                    UPDATE account
+                    SET gateway_entitlement = 'GRANTED', updated_at = :now, version = version + 1
+                    WHERE id = :id
+                    """)
+                    .param("now", timestamp(now))
+                    .param("id", user.id())
+                    .update();
+        } else {
+            jdbc.sql("""
+                    UPDATE app_user
+                    SET gateway_entitlement = 'GRANTED', updated_at = :now, version = version + 1
+                    WHERE id = :id
+                    """)
+                    .param("now", timestamp(now))
+                    .param("id", user.id())
+                    .update();
+        }
         return audit(user, "GATEWAY_GRANT", reason, operator, "CHANGED", "[\"gatewayEntitlement\"]",
                 correlationId, true);
     }
@@ -81,14 +93,26 @@ public class AppUserAdminService {
         if ("REVOKED".equals(user.gatewayEntitlement())) {
             return audit(user, "GATEWAY_REVOKE", reason, operator, "NO_CHANGE", "[]", correlationId, false);
         }
-        jdbc.sql("""
-                UPDATE app_user
-                SET gateway_entitlement = 'REVOKED', updated_at = :now, version = version + 1
-                WHERE id = :id
-                """)
-                .param("now", timestamp(clock.instant()))
-                .param("id", user.id())
-                .update();
+        boolean nativeAccount = user.keycloakSub() == null || user.keycloakSub().isBlank();
+        if (nativeAccount) {
+            jdbc.sql("""
+                    UPDATE account
+                    SET gateway_entitlement = 'REVOKED', updated_at = :now, version = version + 1
+                    WHERE id = :id
+                    """)
+                    .param("now", timestamp(clock.instant()))
+                    .param("id", user.id())
+                    .update();
+        } else {
+            jdbc.sql("""
+                    UPDATE app_user
+                    SET gateway_entitlement = 'REVOKED', updated_at = :now, version = version + 1
+                    WHERE id = :id
+                    """)
+                    .param("now", timestamp(clock.instant()))
+                    .param("id", user.id())
+                    .update();
+        }
         return audit(user, "GATEWAY_REVOKE", reason, operator, "CHANGED", "[\"gatewayEntitlement\"]",
                 correlationId, true);
     }

@@ -36,6 +36,11 @@ governance:
     mode: ${GOVERNANCE_IAM_MODE:native}
   admin:
     allowed-os-users: ${GOVERNANCE_ADMIN_USERS:${user.name}}
+  guardrails:
+    operators: ${GOVERNANCE_GUARDRAIL_OPERATORS:}
+    max-skills: ${GOVERNANCE_GUARDRAIL_MAX_SKILLS:5}
+    max-instructions: ${GOVERNANCE_GUARDRAIL_MAX_INSTRUCTIONS:4000}
+    skill-timeout-seconds: ${GOVERNANCE_GUARDRAIL_SKILL_TIMEOUT:10}
   trusted-proxies: ${GOVERNANCE_TRUSTED_PROXIES:}
   test-control:
     enabled: ${GOVERNANCE_TEST_CONTROL:false}

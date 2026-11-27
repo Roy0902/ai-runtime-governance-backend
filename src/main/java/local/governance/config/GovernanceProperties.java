@@ -16,6 +16,7 @@ public class GovernanceProperties {
     private TestControlProperties testControl = new TestControlProperties();
     private TimelineProperties timeline = new TimelineProperties();
     private GatewayProperties gateway = new GatewayProperties();
+    private GuardrailProperties guardrails = new GuardrailProperties();
     private LangfuseProperties langfuse = new LangfuseProperties();
     private CredentialProperties credentials = new CredentialProperties();
     private PricingProperties pricing = new PricingProperties();
@@ -73,6 +74,14 @@ public class GovernanceProperties {
 
     public void setGateway(GatewayProperties gateway) {
         this.gateway = gateway;
+    }
+
+    public GuardrailProperties getGuardrails() {
+        return guardrails;
+    }
+
+    public void setGuardrails(GuardrailProperties guardrails) {
+        this.guardrails = guardrails;
     }
 
     public LangfuseProperties getLangfuse() {
@@ -452,6 +461,56 @@ public class GovernanceProperties {
 
         public void setTtlSeconds(int ttlSeconds) {
             this.ttlSeconds = ttlSeconds;
+        }
+    }
+
+    public static class GuardrailProperties {
+        private String operators = "";
+        private int maxSkills = 5;
+        private int maxInstructions = 4_000;
+        private int skillTimeoutSeconds = 10;
+
+        public String getOperators() {
+            return operators;
+        }
+
+        public void setOperators(String operators) {
+            this.operators = operators;
+        }
+
+        public int getMaxSkills() {
+            return maxSkills;
+        }
+
+        public void setMaxSkills(int maxSkills) {
+            this.maxSkills = maxSkills;
+        }
+
+        public int getMaxInstructions() {
+            return maxInstructions;
+        }
+
+        public void setMaxInstructions(int maxInstructions) {
+            this.maxInstructions = maxInstructions;
+        }
+
+        public int getSkillTimeoutSeconds() {
+            return skillTimeoutSeconds;
+        }
+
+        public void setSkillTimeoutSeconds(int skillTimeoutSeconds) {
+            this.skillTimeoutSeconds = skillTimeoutSeconds;
+        }
+
+        public List<String> operatorList() {
+            if (operators == null || operators.isBlank()) {
+                return List.of();
+            }
+            return Arrays.stream(operators.split(","))
+                    .map(String::trim)
+                    .filter((value) -> !value.isEmpty())
+                    .map((value) -> value.toLowerCase(java.util.Locale.ROOT))
+                    .toList();
         }
     }
 

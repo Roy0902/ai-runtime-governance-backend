@@ -5,14 +5,15 @@ import dev.langchain4j.guardrail.InputGuardrail;
 import dev.langchain4j.guardrail.InputGuardrailResult;
 import java.util.List;
 import local.governance.guard.GuardOutcome;
+import local.governance.guard.GuardPolicyService;
 import local.governance.guard.GuardResult;
 import org.springframework.stereotype.Component;
 
 /**
- * LangChain4j input guardrail over the existing deterministic detector
- * catalog. The structured {@link Decision} is what the gateway uses for
- * persistence and error handling; {@link #validate(UserMessage)} exposes the
- * same decision through LangChain4j's guardrail contract.
+ * LangChain4j input guardrail over the configured policy snapshot. The
+ * structured {@link Decision} is what the gateway uses for persistence and
+ * error handling; {@link #validate(UserMessage)} exposes the same decision
+ * through LangChain4j's guardrail contract.
  */
 @Component
 public class GatewayGuardrail implements InputGuardrail {
@@ -23,8 +24,14 @@ public class GatewayGuardrail implements InputGuardrail {
     public record Decision(
             GuardOutcome outcome,
             String message,
+            String policyId,
+            String policyVersion,
             List<String> ruleIds,
             List<String> reasons) {
+
+        public Decision(GuardOutcome outcome, String message, List<String> ruleIds, List<String> reasons) {
+            this(outcome, message, POLICY_ID, POLICY_VERSION, ruleIds, reasons);
+        }
 
         public boolean failed() {
             return outcome == null;
@@ -37,15 +44,37 @@ public class GatewayGuardrail implements InputGuardrail {
         this.catalog = catalog;
     }
 
-    public Decision evaluate(String message) {
-        GuardResult result = catalog.evaluate(POLICY_ID, POLICY_VERSION, message);
+    public Decision evaluate(GuardPolicyService.Snapshot policy, String message) {
+        GuardResult result = catalog.evaluate(
+                policy.key(),
+                Integer.toString(policy.revision()),
+                message,
+                policy.enabledRuleIds());
         if (result instanceof GuardResult.GuardFailure failure) {
-            return new Decision(null, message, List.of(), failure.reasons());
+            return new Decision(
+                    null, message, policy.key(), Integer.toString(policy.revision()), List.of(), failure.reasons());
         }
         GuardResult.GuardDecision decision = (GuardResult.GuardDecision) result;
         return new Decision(
                 decision.outcome(),
                 decision.message(),
+                decision.policyId(),
+                decision.policyVersion(),
+                decision.matchedRuleIds(),
+                List.of());
+    }
+
+    public Decision evaluate(String message) {
+        GuardResult result = catalog.evaluate(POLICY_ID, POLICY_VERSION, message);
+        if (result instanceof GuardResult.GuardFailure failure) {
+            return new Decision(null, message, POLICY_ID, POLICY_VERSION, List.of(), failure.reasons());
+        }
+        GuardResult.GuardDecision decision = (GuardResult.GuardDecision) result;
+        return new Decision(
+                decision.outcome(),
+                decision.message(),
+                decision.policyId(),
+                decision.policyVersion(),
                 decision.matchedRuleIds(),
                 List.of());
     }
